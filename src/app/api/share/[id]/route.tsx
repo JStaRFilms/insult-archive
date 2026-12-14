@@ -47,15 +47,15 @@ function trimAtWord(text: string, maxChars: number): string {
  * (respecting explicit newlines so multi-line prompts get accurate height).
  */
 function estimateWrappedLines(text: string, maxWidthPx: number, fontSizePx: number, isBold: boolean): number {
-  const avgCharPx = fontSizePx * (isBold ? 0.56 : 0.52);
-  const charsPerLine = Math.max(12, Math.floor(maxWidthPx / avgCharPx));
+  const avgCharPx = fontSizePx * (isBold ? 0.48 : 0.45);
+  const charsPerLine = Math.max(14, Math.floor(maxWidthPx / avgCharPx));
   const paragraphs = text.split(/\r?\n/);
   let totalLines = 0;
 
   for (const para of paragraphs) {
     const trimmed = para.trim();
     if (!trimmed) {
-      totalLines += 1;
+      totalLines += 0.85;
       continue;
     }
     const words = trimmed.split(/\s+/);
@@ -106,7 +106,7 @@ export async function GET(
   const download = req.nextUrl.searchParams.get("download") === "1";
 
   const width = isStory ? 1080 : 1200;
-  const minHeight = isStory ? 1350 : 630;
+  const minHeight = isStory ? 1080 : 630;
   const maxHeight = isStory ? 2600 : 2200;
 
   // Keep full verbatim prompts on share/download cards (up to 1600 chars).
@@ -116,48 +116,50 @@ export async function GET(
 
   const quoteFontSize = isOgFixed
     ? displayQuote.length > 260
-      ? 28
+      ? 29
       : displayQuote.length > 180
-      ? 33
+      ? 34
       : displayQuote.length > 110
-      ? 39
-      : 46
+      ? 40
+      : 48
     : isStory
-    ? displayQuote.length > 700
-      ? 32
+    ? displayQuote.length > 750
+      ? 33
       : displayQuote.length > 420
-      ? 36
-      : displayQuote.length > 220
-      ? 42
-      : 52
-    : displayQuote.length > 700
-    ? 28
+      ? 38
+      : displayQuote.length > 200
+      ? 46
+      : displayQuote.length > 90
+      ? 56
+      : 66
+    : displayQuote.length > 750
+    ? 30
     : displayQuote.length > 420
-    ? 32
+    ? 35
     : displayQuote.length > 220
-    ? 36
-    : displayQuote.length > 120
     ? 40
-    : 46;
+    : displayQuote.length > 100
+    ? 46
+    : 54;
 
-  const whatFontSize = isStory ? 23 : 19;
-  const outerPad = isStory ? 52 : 36;
-  const innerPadX = isStory ? 48 : 44;
-  const innerPadY = isStory ? 48 : 40;
+  const whatFontSize = isStory ? 24 : 20;
+  const outerPad = isStory ? 44 : 32;
+  const innerPadX = isStory ? 46 : 42;
+  const innerPadY = isStory ? 42 : 36;
   const innerContentWidth = width - outerPad * 2 - innerPadX * 2 - 6;
 
   const quoteLines = estimateWrappedLines(`“${displayQuote}”`, innerContentWidth, quoteFontSize, true);
   const whatText = `WHAT HAPPENED: ${exhibit.whatHappened}`;
   const whatLines = estimateWrappedLines(whatText, innerContentWidth - 26, whatFontSize, false);
 
-  const quoteLineHeight = 1.28;
-  const whatLineHeight = 1.42;
+  const quoteLineHeight = 1.24;
+  const whatLineHeight = 1.4;
 
-  const headerBlockPx = isStory ? 118 : 102;
-  const footerBlockPx = isStory ? 92 : 82;
-  const centerMarginsAndGapPx = isStory ? 96 : 68;
-  const quoteBlockPx = Math.ceil((quoteLines + 0.4) * quoteFontSize * quoteLineHeight);
-  const whatBlockPx = Math.ceil((whatLines + 0.3) * whatFontSize * whatLineHeight);
+  const headerBlockPx = isStory ? 108 : 94;
+  const footerBlockPx = isStory ? 84 : 74;
+  const centerMarginsAndGapPx = isStory ? 88 : 66;
+  const quoteBlockPx = Math.ceil(quoteLines * quoteFontSize * quoteLineHeight);
+  const whatBlockPx = Math.ceil(whatLines * whatFontSize * whatLineHeight);
 
   const computedHeight =
     outerPad * 2 +
@@ -166,8 +168,7 @@ export async function GET(
     centerMarginsAndGapPx +
     quoteBlockPx +
     whatBlockPx +
-    footerBlockPx +
-    16;
+    footerBlockPx;
 
   const height = isOgFixed
     ? 630
