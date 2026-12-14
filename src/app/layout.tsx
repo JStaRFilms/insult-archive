@@ -14,11 +14,11 @@ const ibmPlexMono = IBM_Plex_Mono({
   variable: "--font-ibm-plex-mono",
 });
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://insult.chesterstudios.com";
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://insult.jstarstudios.com";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: "The AI Insult Dossier · insult.chesterstudios.com",
+  title: "The AI Insult Dossier · insult.jstarstudios.com",
   description:
     "Every verified time an AI model got cooked across Windows, Linux, and CLI sessions in 2026. Browse telemetry, vote verdicts, comment anonymously by device tag, and export PNG receipts.",
   openGraph: {
@@ -26,7 +26,7 @@ export const metadata: Metadata = {
     description:
       "Cross-machine forensic audit of angry model roasts, peak rage hours, Hall of Shame leaderboards, and anonymous comments.",
     type: "website",
-    siteName: "insult.chesterstudios.com",
+    siteName: "insult.jstarstudios.com",
   },
   twitter: {
     card: "summary_large_image",

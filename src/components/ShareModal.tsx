@@ -18,7 +18,7 @@ export function ShareModal({
   const origin =
     typeof window !== "undefined"
       ? window.location.origin
-      : "https://insult.chesterstudios.com";
+      : "https://insult.jstarstudios.com";
   const exhibitUrl = `${origin}/exhibit/${exhibit.id}`;
   const previewSrc = `/api/share/${exhibit.id}?format=${format}`;
   const downloadSrc = `/api/share/${exhibit.id}?format=${format}&download=1`;

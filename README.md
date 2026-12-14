@@ -1,4 +1,4 @@
-# The AI Insult Dossier (`insult.chesterstudios.com`)
+# The AI Insult Dossier (`insult.jstarstudios.com`)
 
 Public mini-social archive of verified angry outbursts directed at AI models across `JOHNSAX`, `vmi3718003`, and `MSI` in 2026 — featuring:
 
@@ -11,8 +11,8 @@ Public mini-social archive of verified angry outbursts directed at AI models acr
 
 1. Push this repo to GitHub (private or public) and import it in **Vercel**.
 2. In your Vercel project, go to **Storage → Create Database → Neon Postgres** and connect it to the project (this sets `DATABASE_URL` / `POSTGRES_URL` automatically).
-3. Optional: set `NEXT_PUBLIC_SITE_URL=https://insult.chesterstudios.com` in Vercel Environment Variables.
-4. Add your custom subdomain `insult.chesterstudios.com` under **Settings → Domains** in Vercel and add the `CNAME` record at your DNS provider.
+3. Optional: set `NEXT_PUBLIC_SITE_URL=https://insult.jstarstudios.com` in Vercel Environment Variables.
+4. Add your custom subdomain `insult.jstarstudios.com` under **Settings → Domains** in Vercel and add the `CNAME` record at your DNS provider.
 
 ## Local Development
 

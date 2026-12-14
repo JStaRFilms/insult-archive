@@ -895,7 +895,7 @@ export function ArchiveClient({
         }}
       >
         <span>
-          INSULT.CHESTERSTUDIOS.COM · PUBLIC AI TRIBUNAL ({analytics.dateRange.first} –{" "}
+          INSULT.JSTARSTUDIOS.COM · PUBLIC AI TRIBUNAL ({analytics.dateRange.first} –{" "}
           {analytics.dateRange.last})
         </span>
         <span>ANONYMOUS COMMENTS &amp; VERDICTS · NO LOGIN REQUIRED</span>

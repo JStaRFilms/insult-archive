@@ -1,7 +1,7 @@
 import type { ArchiveAnalytics, Exhibit } from "./types";
 
 export const ARCHIVE_ANALYTICS: ArchiveAnalytics = {
-  "siteDomain": "insult.chesterstudios.com",
+  "siteDomain": "insult.jstarstudios.com",
   "generatedAt": "2026-12-14T15:50:00Z",
   "dateRange": {
     "first": "2025-12-13",
