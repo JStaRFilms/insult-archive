@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+:root {
+  --color-ground: #E8E4DC;
+  --color-surface: #F3F0EA;
+  --color-surface-muted: #DFD9CE;
+  --color-ink: #1C1715;
+  --color-ink-muted: #6D5C54;
+  --color-border: #C9B9AE;
+  --color-accent: #C22B24;
+  --color-accent-hover: #9E1F19;
+  --color-accent-soft: #F2DCD8;
+  --color-on-accent: #FAF6F0;
+  --color-amber: #B66A14;
+}
+
+[data-theme="dark"] {
+  --color-ground: #141110;
+  --color-surface: #1D1816;
+  --color-surface-muted: #27201D;
+  --color-ink: #F1ECE4;
+  --color-ink-muted: #A99B92;
+  --color-border: #3A2F2B;
+  --color-accent: #E0483E;
+  --color-accent-hover: #F05B51;
+  --color-accent-soft: #381B19;
+  --color-on-accent: #FFF8F6;
+  --color-amber: #E2A43B;
+}
+
+@theme inline {
+  --font-display: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background-color: var(--color-ground);
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Subtle archival paper grain */
+.dossier-grain {
+  background-image: radial-gradient(rgba(28, 23, 21, 0.045) 0.5px, transparent 0.5px);
+  background-size: 14px 14px;
+}
+
+[data-theme="dark"] .dossier-grain {
+  background-image: radial-gradient(rgba(241, 236, 228, 0.04) 0.5px, transparent 0.5px);
+}
+
+.crop-corner {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-color: var(--color-accent);
+  border-style: solid;
+  pointer-events: none;
+}
+
+::selection {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
