@@ -46,11 +46,21 @@ const MONTH_SHORT = [
 
 function guessProvider(model: string): string {
   const m = model.toLowerCase();
-  if (m.includes("claude")) return "Anthropic";
-  if (m.includes("gpt") || m.includes("codex") || m.includes("o1") || m.includes("o3") || m.includes("o4")) {
+  if (m.includes("claude") || m.includes("opus") || m.includes("sonnet") || m.includes("fable")) {
+    return "Anthropic";
+  }
+  if (
+    m.includes("gpt") ||
+    m.includes("astra") ||
+    m.includes("sol") ||
+    m.includes("codex") ||
+    m.includes("o1") ||
+    m.includes("o3") ||
+    m.includes("o4")
+  ) {
     return "OpenAI";
   }
-  if (m.includes("gemini")) return "Google";
+  if (m.includes("gemini") || m.includes("neon")) return "Google";
   if (m.includes("grok")) return "xAI";
   if (m.includes("deepseek")) return "DeepSeek";
   if (m.includes("llama")) return "Meta";

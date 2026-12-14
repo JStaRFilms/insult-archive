@@ -60,7 +60,17 @@ interface PreviewResponse {
   warnings: string[];
 }
 
-const MODEL_PRESETS = ["Claude Sonnet 4", "GPT-5", "Gemini 2.5 Pro", "Codex", "Cursor"];
+const MODEL_PRESETS = [
+  "GPT-6.3 Astra",
+  "GPT-6.2 Sol",
+  "GPT-6.1 Sol",
+  "Gemini 4 Neon",
+  "Gemini 3.8 Flash",
+  "Gemini 3.7 Flash",
+  "Opus 5.5",
+  "Opus 4.5",
+  "Fable 5.2",
+];
 
 const SEVERITY_OPTIONS: Array<{ value: Severity; label: string }> = [
   { value: "roast", label: "Roast" },
@@ -444,7 +454,7 @@ export function UploadStudioClient({
                 maxLength={60}
                 value={mModel}
                 onChange={(e) => setMModel(e.target.value)}
-                placeholder="Claude Sonnet 4, GPT-5, Gemini…"
+                placeholder="GPT-6.3 Astra, Gemini 4 Neon, Opus 5.5…"
                 className="h-11 rounded-[4px] px-3.5 text-sm outline-none transition-colors focus:border-[var(--color-accent)]"
                 style={{
                   backgroundColor: "var(--color-ground)",

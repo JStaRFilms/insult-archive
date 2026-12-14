@@ -57,7 +57,7 @@ REQUIRED JSON FORMAT:
     {
       "quote": "Exact verbatim human message (3-800 chars, secrets redacted)",
       "whatHappened": "1-2 plain-English sentences explaining why you snapped",
-      "model": "Claude Sonnet 4 / GPT-5 / Gemini 2.5 Pro",
+      "model": "GPT-6.3 Astra / Gemini 4 Neon / Opus 5.5",
       "provider": "Anthropic",
       "source": "Claude Code",
       "computer": "MacBook Pro",
@@ -93,16 +93,16 @@ export const SAMPLE_DOSSIER_JSON = JSON.stringify(
     inputStyle: { typed: 34, voice: 8 },
     byModel: [
       {
-        model: "Claude Sonnet 4",
-        provider: "Anthropic",
+        model: "GPT-6.3 Astra",
+        provider: "OpenAI",
         angryCount: 24,
         directInsultCount: 11,
         totalMessages: 980,
         signatureSin: "Apologized profusely while breaking the exact same import three times",
       },
       {
-        model: "GPT-5",
-        provider: "OpenAI",
+        model: "Gemini 4 Neon",
+        provider: "Google",
         angryCount: 18,
         directInsultCount: 8,
         totalMessages: 860,
@@ -120,8 +120,8 @@ export const SAMPLE_DOSSIER_JSON = JSON.stringify(
           "Bro I asked you to align ONE button and you refactored my entire auth middleware into a hallucinated library that does not exist.",
         whatHappened:
           "Asked for a 1-line Tailwind padding fix; the agent edited 9 files and invented an npm package.",
-        model: "Claude Sonnet 4",
-        provider: "Anthropic",
+        model: "GPT-6.3 Astra",
+        provider: "OpenAI",
         source: "Claude Code",
         computer: "MacBook Pro",
         creationSource: "cli",
@@ -139,8 +139,8 @@ export const SAMPLE_DOSSIER_JSON = JSON.stringify(
           "Stop saying 'You are absolutely right!' and actually fix the TypeScript error I literally pasted in front of your face.",
         whatHappened:
           "Model agreed enthusiastically four turns in a row while returning identical broken code.",
-        model: "GPT-5",
-        provider: "OpenAI",
+        model: "Gemini 4 Neon",
+        provider: "Google",
         source: "Cursor",
         computer: "MacBook Pro",
         creationSource: "desktop",
@@ -158,8 +158,8 @@ export const SAMPLE_DOSSIER_JSON = JSON.stringify(
           "Why does this pricing card look like a 2019 crypto scam? Delete the glowing neon gradient immediately.",
         whatHappened:
           "Requested a minimal editorial table; model generated animated purple glassmorphism cards.",
-        model: "GPT-5",
-        provider: "OpenAI",
+        model: "Gemini 4 Neon",
+        provider: "Google",
         source: "Cursor",
         computer: "MacBook Pro",
         creationSource: "desktop",
