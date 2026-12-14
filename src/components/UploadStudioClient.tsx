@@ -428,7 +428,7 @@ export function UploadStudioClient({
                 rows={4}
                 value={mQuote}
                 onChange={(e) => setMQuote(e.target.value)}
-                placeholder='“Bro I asked you to center ONE button and you rewrote my entire database.”'
+                placeholder='“Bro, what the actual hell? This is so disgusting. I told you to generate them, I didn’t tell you to make them with SVGs. You’re making me run mad.”'
                 className="w-full resize-none rounded-[4px] p-3.5 text-[15px] leading-relaxed outline-none transition-colors focus:border-[var(--color-accent)]"
                 style={{
                   backgroundColor: "var(--color-ground)",
@@ -505,7 +505,7 @@ export function UploadStudioClient({
                 maxLength={320}
                 value={mWhatHappened}
                 onChange={(e) => setMWhatHappened(e.target.value)}
-                placeholder="1 sentence so everyone gets the joke…"
+                placeholder="e.g. Hand-coded flat SVG graphics instead of actually generating 3D flyers…"
                 className="h-11 rounded-[4px] px-3.5 text-sm outline-none transition-colors focus:border-[var(--color-accent)]"
                 style={{
                   backgroundColor: "var(--color-ground)",
