@@ -583,7 +583,7 @@ export function TelemetrySection({
             CLICK A MODEL TO INSPECT ITS RECEIPTS
           </span>
         </div>
-        <div className="overflow-x-auto">
+        <div className="no-scrollbar overflow-x-auto">
           <table className="w-full border-collapse font-mono text-xs">
             <thead>
               <tr

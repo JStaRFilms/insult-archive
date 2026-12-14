@@ -73,3 +73,12 @@ body {
   background: var(--color-accent);
   color: var(--color-on-accent);
 }
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
