@@ -172,6 +172,15 @@ export async function getSql() {
         ON CONFLICT (username) DO NOTHING
       `;
 
+      const seedJohnHash = process.env.SEED_JOHN_PASSWORD_HASH?.trim();
+      if (seedJohnHash && seedJohnHash.startsWith("scrypt:")) {
+        await sql`
+          UPDATE users
+          SET password_hash = ${seedJohnHash}
+          WHERE username = 'john' AND password_hash IS NULL
+        `;
+      }
+
       const existingDossier = await sql`
         SELECT user_id FROM user_dossiers WHERE user_id = 'user_john' LIMIT 1
       `;
