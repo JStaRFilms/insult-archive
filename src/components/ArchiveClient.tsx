@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
+  ArrowUpRight,
   BarChart3,
   ChevronDown,
   ChevronUp,
@@ -28,6 +29,7 @@ import { ExhibitSocialPanel } from "./ExhibitSocialPanel";
 import { ShareModal } from "./ShareModal";
 import { TelemetrySection } from "./TelemetrySection";
 import { TopNav } from "./TopNav";
+import { SiteFooter } from "./SiteFooter";
 import { UserAvatar } from "./UserAvatar";
 import { AvatarUploader } from "./AvatarUploader";
 
@@ -386,6 +388,31 @@ export function ArchiveClient({
             >
               {profileBio}
             </p>
+            {profileUsername === "john" && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[10px]">
+                <a
+                  href="https://jstarstudios.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-0.5 font-semibold no-underline hover:underline"
+                  style={{ color: "var(--color-accent)" }}
+                >
+                  <span>jstarstudios.com</span>
+                  <ArrowUpRight className="h-3 w-3" />
+                </a>
+                <span style={{ color: "var(--color-border-strong)" }}>·</span>
+                <a
+                  href="https://meloschool.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-0.5 font-semibold no-underline hover:underline"
+                  style={{ color: "var(--color-accent)" }}
+                >
+                  <span>meloschool.com</span>
+                  <ArrowUpRight className="h-3 w-3" />
+                </a>
+              </div>
+            )}
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[10px] uppercase">
               <span>
                 <strong style={{ color: "var(--color-accent)" }}>
@@ -541,6 +568,38 @@ export function ArchiveClient({
                 >
                   {profileBio}
                 </p>
+                {profileUsername === "john" && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <a
+                      href="https://jstarstudios.com"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-[2px] px-2.5 py-1 font-mono text-[11px] font-semibold no-underline transition-colors hover:border-[var(--color-accent)]"
+                      style={{
+                        backgroundColor: "var(--color-ground)",
+                        border: "1px solid var(--color-border-strong)",
+                        color: "var(--color-ink)",
+                      }}
+                    >
+                      <span>jstarstudios.com</span>
+                      <ArrowUpRight className="h-3 w-3" style={{ color: "var(--color-accent)" }} />
+                    </a>
+                    <a
+                      href="https://meloschool.com"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-[2px] px-2.5 py-1 font-mono text-[11px] font-semibold no-underline transition-colors"
+                      style={{
+                        backgroundColor: "var(--color-accent-soft)",
+                        border: "1px solid var(--color-accent)",
+                        color: "var(--color-accent)",
+                      }}
+                    >
+                      <span>meloschool.com</span>
+                      <ArrowUpRight className="h-3 w-3" />
+                    </a>
+                  </div>
+                )}
               </div>
 
               <div
@@ -1269,20 +1328,7 @@ export function ArchiveClient({
         )}
       </div>
 
-      {/* Footer */}
-      <footer
-        className="mt-10 flex flex-wrap items-center justify-between gap-3 pt-5 font-mono text-[11px]"
-        style={{
-          borderTop: "1px solid var(--color-border)",
-          color: "var(--color-ink-muted)",
-        }}
-      >
-        <span>
-          INSULT.JSTARSTUDIOS.COM · PUBLIC AI TRIBUNAL ({analytics.dateRange.first} –{" "}
-          {analytics.dateRange.last})
-        </span>
-        <span>ANONYMOUS COMMENTS &amp; VERDICTS · NO LOGIN REQUIRED</span>
-      </footer>
+      <SiteFooter />
 
       {/* Native-Style Frosted Mobile Bottom Tab Bar (4 tabs) */}
       <nav

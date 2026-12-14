@@ -6,6 +6,7 @@ import { ArrowLeft, Check, Copy, Download, ExternalLink, Loader2, Share2 } from 
 import type { AuthSessionUser, Exhibit } from "@/data/types";
 import { DeviceIdentity, getOrCreateBrowserDeviceIdentity } from "@/lib/device-tag";
 import { ExhibitSocialPanel } from "./ExhibitSocialPanel";
+import { SiteFooter } from "./SiteFooter";
 import { TopNav } from "./TopNav";
 import { UserAvatar } from "./UserAvatar";
 
@@ -368,6 +369,8 @@ export function ExhibitDetailClient({
           )}
         </aside>
       </div>
+
+      <SiteFooter />
     </div>
   );
 }

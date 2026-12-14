@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
+  ArrowUpRight,
   ChevronDown,
   ChevronUp,
   Cpu,
@@ -22,6 +23,7 @@ import type { GlobalModelLeaderboardRow } from "@/lib/dossier-store";
 import type { ExhibitSocialSummary, ReactionKey } from "@/lib/social-store";
 import { ExhibitSocialPanel } from "./ExhibitSocialPanel";
 import { ShareModal } from "./ShareModal";
+import { SiteFooter } from "./SiteFooter";
 import { TopNav } from "./TopNav";
 import { UserAvatar } from "./UserAvatar";
 
@@ -376,6 +378,37 @@ export function GlobalFeedClient({
                 Claim @username →
               </Link>
             )}
+          </div>
+
+          <div
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-3 font-mono text-[11px]"
+            style={{
+              borderTop: "1px solid var(--color-border)",
+              color: "var(--color-ink-muted)",
+            }}
+          >
+            <span className="uppercase tracking-[0.06em]">Built by JStar:</span>
+            <a
+              href="https://jstarstudios.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-0.5 font-semibold no-underline hover:underline"
+              style={{ color: "var(--color-ink)" }}
+            >
+              <span>jstarstudios.com</span>
+              <ArrowUpRight className="h-3 w-3" style={{ color: "var(--color-accent)" }} />
+            </a>
+            <span style={{ color: "var(--color-border-strong)" }}>·</span>
+            <a
+              href="https://meloschool.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-0.5 font-semibold no-underline hover:underline"
+              style={{ color: "var(--color-accent)" }}
+            >
+              <span>meloschool.com</span>
+              <ArrowUpRight className="h-3 w-3" />
+            </a>
           </div>
         </div>
 
@@ -863,6 +896,8 @@ export function GlobalFeedClient({
           })}
         </section>
       )}
+
+      <SiteFooter />
 
       {/* Mobile Frosted Bottom Navigation Bar */}
       <nav

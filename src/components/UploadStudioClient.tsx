@@ -22,6 +22,7 @@ import { AGENT_EXPORT_PROMPT, SAMPLE_DOSSIER_JSON } from "@/lib/agent-prompt";
 import { DeviceIdentity, getOrCreateBrowserDeviceIdentity } from "@/lib/device-tag";
 import type { RedactionSummary } from "@/lib/dossier-schema";
 import { TopNav } from "./TopNav";
+import { SiteFooter } from "./SiteFooter";
 import { UserAvatar } from "./UserAvatar";
 import { AvatarUploader } from "./AvatarUploader";
 
@@ -1260,6 +1261,8 @@ export function UploadStudioClient({
       )}
       </>
       )}
+
+      <SiteFooter />
     </div>
   );
 }
