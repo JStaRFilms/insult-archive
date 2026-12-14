@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="12" fill="#C22B24"/>
+  <rect x="5" y="5" width="54" height="54" rx="8" stroke="#F3F0EA" stroke-width="2.5" stroke-opacity="0.88"/>
+  <!-- Stylized sharp quote / speech dossier card -->
+  <path d="M16 16H48V41H31L21 49V41H16V16Z" fill="#F3F0EA"/>
+  <!-- Bold exclamation / roast mark in deep ink -->
+  <rect x="29.5" y="21" width="5" height="11.5" rx="1" fill="#1C1715"/>
+  <rect x="29.5" y="34.5" width="5" height="4" rx="1" fill="#C22B24"/>
+  <!-- Minimal archival barcode ticks on left & right of exclamation -->
+  <rect x="20.5" y="24" width="2.5" height="12" fill="#C22B24" fill-opacity="0.32"/>
+  <rect x="24.5" y="27" width="2" height="9" fill="#C22B24" fill-opacity="0.32"/>
+  <rect x="37.5" y="27" width="2" height="9" fill="#C22B24" fill-opacity="0.32"/>
+  <rect x="41" y="24" width="2.5" height="12" fill="#C22B24" fill-opacity="0.32"/>
+</svg>

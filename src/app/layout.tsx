@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 
@@ -16,23 +16,68 @@ const ibmPlexMono = IBM_Plex_Mono({
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://insult.jstarstudios.com";
 
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#C22B24" },
+    { media: "(prefers-color-scheme: dark)", color: "#141110" },
+  ],
+  width: "device-width",
+  initialScale: 1,
+};
+
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: "The AI Insult Dossier · insult.jstarstudios.com",
+  title: {
+    default: "The AI Insult Dossier — Every Time an AI Model Got Cooked",
+    template: "%s · The AI Insult Dossier",
+  },
   description:
-    "Every verified time an AI model got cooked across Windows, Linux, and CLI sessions in 2026. Browse telemetry, vote verdicts, comment anonymously by device tag, and export PNG receipts.",
+    "536 verified angry outbursts and 297 direct insults directed at AI coding models (GPT, Gemini, Codex, Claude) in 2026. Browse peak rage stats, vote verdicts, comment anonymously, and export PNG receipts.",
+  keywords: [
+    "AI insults",
+    "AI roasts",
+    "insulting AI models",
+    "AI coding rage",
+    "GPT roast archive",
+    "Gemini roast archive",
+    "AI slop",
+    "LLM fails",
+    "developer AI frustration",
+    "JStar Studios",
+  ],
+  authors: [{ name: "JStar Studios", url: "https://jstarstudios.com" }],
+  creator: "JStar Studios",
+  publisher: "JStar Studios",
+  alternates: {
+    canonical: "/",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-video-preview": -1,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
   openGraph: {
-    title: "The AI Insult Dossier · Public Tribunal",
+    title: "The AI Insult Dossier — Every Time an AI Model Got Cooked",
     description:
-      "Cross-machine forensic audit of angry model roasts, peak rage hours, Hall of Shame leaderboards, and anonymous comments.",
+      "536 verified angry outbursts across 12,053 messages in 2026. Scroll the receipts, vote verdicts, drop anonymous comments, and share PNG cards.",
+    url: SITE_URL,
     type: "website",
-    siteName: "insult.jstarstudios.com",
+    locale: "en_US",
+    siteName: "The AI Insult Dossier",
   },
   twitter: {
     card: "summary_large_image",
-    title: "The AI Insult Dossier",
-    description: "Every verified time an AI model got cooked in 2026. Vote, comment anonymously, and export PNG receipts.",
+    title: "The AI Insult Dossier · insult.jstarstudios.com",
+    description:
+      "536 verified times an AI model got cooked in 2026. Vote verdicts, comment anonymously, and export PNG receipts.",
   },
+  category: "technology",
 };
 
 export default function RootLayout({

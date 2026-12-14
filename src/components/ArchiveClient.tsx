@@ -12,9 +12,10 @@ import {
   Share2,
   Shuffle,
   SlidersHorizontal,
+  Trophy,
   X,
 } from "lucide-react";
-import type { ArchiveAnalytics, Exhibit, Severity, TriggerCategory } from "@/data/types";
+import type { ArchiveAnalytics, Exhibit, Severity } from "@/data/types";
 import {
   DeviceIdentity,
   getOrCreateBrowserDeviceIdentity,
@@ -27,7 +28,7 @@ import { TelemetrySection } from "./TelemetrySection";
 import { TopNav } from "./TopNav";
 
 function friendlyComputer(c: Exhibit["computer"]): string {
-  if (c === "JOHNSAX") return "Windows Desktop";
+  if (c === "JOHNSAX") return "Windows PC";
   if (c === "vmi3718003") return "Cloud PC";
   return "MSI Laptop";
 }
@@ -51,8 +52,9 @@ export function ArchiveClient({
   persistenceMode?: "neon-postgres" | "local-file" | "memory";
 }) {
   const [device, setDevice] = useState<DeviceIdentity | null>(null);
-  const [activeView, setActiveView] = useState<"feed" | "stats">("feed");
+  const [activeView, setActiveView] = useState<"feed" | "stats" | "shame">("feed");
   const [summaries, setSummaries] = useState<Record<string, ExhibitSocialSummary>>(initialSummaries);
+  const [myReactionsMap, setMyReactionsMap] = useState<Record<string, ReactionKey[]>>({});
   const [shareExhibit, setShareExhibit] = useState<Exhibit | null>(null);
   const [expandedCommentId, setExpandedCommentId] = useState<string | null>(null);
 
@@ -67,6 +69,17 @@ export function ArchiveClient({
 
   useEffect(() => {
     setDevice(getOrCreateBrowserDeviceIdentity());
+    const hash = window.location.hash;
+    if (hash === "#telemetry" || hash === "#vocabulary") {
+      setActiveView("stats");
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          document
+            .getElementById(hash.slice(1))
+            ?.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      });
+    }
   }, []);
 
   // Refresh live counts on mount so back-navigation shows latest votes/comments
@@ -113,6 +126,9 @@ export function ArchiveClient({
       if (res.ok) {
         const data = await res.json();
         handleSummaryChange(exhibitId, data.reactions, data.comments.length);
+        if (Array.isArray(data.myReactions)) {
+          setMyReactionsMap((prev) => ({ ...prev, [exhibitId]: data.myReactions }));
+        }
       }
     } catch {
       // ignore network error
@@ -152,7 +168,6 @@ export function ArchiveClient({
         const bv = Object.values(summaries[b.id]?.reactions || {}).reduce((s, n) => s + n, 0);
         return bv - av || a.number - b.number;
       }
-      // featured: nuclear first, then direct_insult, then curated order
       const weight = (s: Severity) =>
         s === "nuclear" ? 0 : s === "direct_insult" ? 1 : s === "roast" ? 2 : 3;
       return weight(a.severity) - weight(b.severity) || a.number - b.number;
@@ -174,18 +189,36 @@ export function ArchiveClient({
     setTriggerFilter("all");
   }
 
+  const switchView = useCallback((nextView: "feed" | "stats" | "shame", anchorId?: string) => {
+    setActiveView(nextView);
+    if (!anchorId) return;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (anchorId === "top") {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          return;
+        }
+        document.getElementById(anchorId)?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      });
+    });
+  }, []);
+
   function jumpToFeedWithFilter(fn: () => void) {
     clearFilters();
     fn();
-    setActiveView("feed");
-    setTimeout(() => {
-      document.getElementById("exhibits")?.scrollIntoView({ behavior: "smooth" });
-    }, 60);
+    switchView("feed", "main-panel");
   }
 
   function openRandomRoast() {
     const pool = filteredExhibits.length > 0 ? filteredExhibits : exhibits;
-    const picked = pool[Math.floor(Math.random() * pool.length)];
+    const candidates =
+      shareExhibit && pool.length > 1
+        ? pool.filter((e) => e.id !== shareExhibit.id)
+        : pool;
+    const picked = candidates[Math.floor(Math.random() * candidates.length)];
     if (picked) {
       setShareExhibit(picked);
     }
@@ -193,7 +226,13 @@ export function ArchiveClient({
 
   const peakHour = analytics.byHourWat.indexOf(Math.max(...analytics.byHourWat));
   const peakHour12 =
-    peakHour === 0 ? "12 AM" : peakHour < 12 ? `${peakHour} AM` : peakHour === 12 ? "12 PM" : `${peakHour - 12} PM`;
+    peakHour === 0
+      ? "12 AM"
+      : peakHour < 12
+      ? `${peakHour} AM`
+      : peakHour === 12
+      ? "12 PM"
+      : `${peakHour - 12} PM`;
   const topModel = analytics.byModel[0];
   const totalLiveComments = Object.values(summaries).reduce((s, x) => s + x.commentCount, 0);
   const totalLiveVotes = Object.values(summaries).reduce(
@@ -202,7 +241,7 @@ export function ArchiveClient({
   );
 
   return (
-    <div className="relative mx-auto max-w-[1360px] px-4 pb-24 pt-2 sm:px-8 sm:pb-16 sm:pt-4">
+    <div className="relative mx-auto max-w-[1360px] px-4 pb-24 sm:px-8 sm:pb-16 sm:pt-4">
       {/* Archival Corner Crop Marks (Desktop) */}
       <span
         className="crop-corner hidden sm:block"
@@ -217,57 +256,182 @@ export function ArchiveClient({
         domain={analytics.siteDomain}
         device={device}
         onRandomRoast={openRandomRoast}
+        onNavigateSection={switchView}
       />
 
-      {/* HERO SECTION: Compact & punchy on mobile, Rinat-Seif Dossier Pass + Hall of Shame Ledger on desktop */}
+      {/* ================================================================
+          MOBILE APP PROFILE STRIP (< 640px): Compact so Exhibit #001 starts
+          above the fold right away, like a real mobile social feed!
+         ================================================================ */}
       <section
-        className="grid grid-cols-1 items-start gap-6 py-6 sm:py-8 lg:grid-cols-12"
+        className="-mx-4 px-4 pb-3.5 pt-3.5 sm:hidden"
+        style={{
+          backgroundColor: "var(--color-surface)",
+          borderBottom: "1px solid var(--color-border)",
+        }}
+      >
+        <div className="flex items-center gap-3.5">
+          {/* Red & Bone Duotone Portrait with 536 count framed cleanly around it */}
+          <div className="relative shrink-0">
+            <div
+              className="h-[82px] w-[82px] overflow-hidden rounded-[4px]"
+              style={{ border: "1.5px solid var(--color-accent)" }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/jstar-duotone.jpg"
+                alt="JStar — The AI Insult Dossier"
+                className="h-full w-full object-cover object-top"
+              />
+            </div>
+            <div
+              className="absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-[2px] px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none tracking-[0.06em]"
+              style={{
+                backgroundColor: "var(--color-accent)",
+                color: "var(--color-on-accent)",
+              }}
+            >
+              {analytics.totals.totalAngryEvents} HITS
+            </div>
+          </div>
+
+          {/* Right compact profile bio + numbers */}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <h1
+                className="truncate font-display text-[19px] font-bold leading-tight tracking-[-0.02em]"
+                style={{ color: "var(--color-ink)" }}
+              >
+                The AI Insult Dossier
+              </h1>
+            </div>
+            <p
+              className="mt-1 text-[12px] leading-snug"
+              style={{ color: "var(--color-ink-muted)" }}
+            >
+              Every time I snapped at an AI in 2026. Vote verdicts, comment anon, share PNGs.
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[10px] uppercase">
+              <span>
+                <strong style={{ color: "var(--color-accent)" }}>
+                  {analytics.totals.directInsultCount}
+                </strong>{" "}
+                <span style={{ color: "var(--color-ink-muted)" }}>insults</span>
+              </span>
+              <span>
+                <strong>{(analytics.totals.totalHumanMessages / 1000).toFixed(1)}k</strong>{" "}
+                <span style={{ color: "var(--color-ink-muted)" }}>msgs</span>
+              </span>
+              <span>
+                <strong>{totalLiveVotes + totalLiveComments}</strong>{" "}
+                <span style={{ color: "var(--color-ink-muted)" }}>votes/replies</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Native-feeling segmented app tab bar right below profile */}
+        <div
+          className="mt-4 grid grid-cols-3 gap-1 rounded-[3px] p-1"
+          style={{
+            backgroundColor: "var(--color-ground)",
+            border: "1px solid var(--color-border)",
+          }}
+        >
+          {(
+            [
+              ["feed", `Feed (${exhibits.length})`],
+              ["shame", "Hall of Shame"],
+              ["stats", "Stats"],
+            ] as const
+          ).map(([tab, label]) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => switchView(tab)}
+              className="cursor-pointer rounded-[2px] py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.05em] transition-colors"
+              style={{
+                backgroundColor: activeView === tab ? "var(--color-accent)" : "transparent",
+                color: activeView === tab ? "var(--color-on-accent)" : "var(--color-ink-muted)",
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* ================================================================
+          DESKTOP / TABLET HERO (>= 640px): Rinat-Seif Press-Pass with
+          Red-and-Bone Duotone Portrait + 536 Frame & Hall of Shame Ledger
+         ================================================================ */}
+      <section
+        className="hidden grid-cols-1 items-start gap-6 py-8 sm:grid lg:grid-cols-12"
         style={{ borderBottom: "1px solid var(--color-border)" }}
       >
         {/* Left: Press-Pass Dossier */}
         <div
-          className="flex flex-col gap-5 rounded-[2px] p-4 sm:p-6 lg:col-span-7"
+          className="flex flex-col gap-5 rounded-[2px] p-6 lg:col-span-7"
           style={{
             backgroundColor: "var(--color-surface)",
             border: "1.5px solid var(--color-accent)",
           }}
         >
           <div
-            className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.08em] sm:text-[11px]"
+            className="flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.08em]"
             style={{ color: "var(--color-accent)" }}
           >
             <span>2026 · PUBLIC AI ROAST ARCHIVE</span>
             <span
-              className="hidden h-2 w-11 rounded-[2px] sm:inline-block"
+              className="inline-block h-2 w-11 rounded-[2px]"
               style={{ border: "1px solid var(--color-accent)" }}
             />
             <span>{exhibits.length} EXHIBITS PUBLISHED</span>
           </div>
 
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-[200px_1fr]">
-            {/* Vermilion Heat Plate */}
+          <div className="grid grid-cols-[224px_1fr] gap-5">
+            {/* Red & Bone Duotone Portrait Press-Pass Plate with 536 Framed Around It */}
             <div
-              className="flex flex-row items-center justify-between p-4 sm:min-h-[240px] sm:flex-col sm:items-start sm:p-5"
+              className="flex flex-col overflow-hidden"
               style={{
                 backgroundColor: "var(--color-accent)",
+                border: "1.5px solid var(--color-accent)",
                 color: "var(--color-on-accent)",
               }}
             >
-              <div>
-                <div className="font-mono text-[10px] uppercase tracking-[0.1em] opacity-85">
-                  AUDITED OUTBURSTS
-                </div>
-                <div className="mt-1 font-display text-5xl font-bold leading-none tracking-[-0.04em] sm:text-[62px]">
+              {/* Top Dossier Frame Strip */}
+              <div className="flex items-center justify-between px-2.5 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em]">
+                <span>SUBJECT · JSTAR</span>
+                <span className="opacity-85">№ 2026</span>
+              </div>
+
+              {/* Duotone Portrait */}
+              <div className="relative aspect-square w-full overflow-hidden bg-[#2E0B0A]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/jstar-duotone.jpg"
+                  alt="JStar — Red and Bone Duotone Dossier Portrait"
+                  className="h-full w-full object-cover object-top"
+                />
+                {/* Crisp subtle corner registration ticks */}
+                <span className="pointer-events-none absolute left-2 top-2 h-2.5 w-2.5 border-l border-t border-[#F5F0E8]/75" />
+                <span className="pointer-events-none absolute right-2 top-2 h-2.5 w-2.5 border-r border-t border-[#F5F0E8]/75" />
+                <span className="pointer-events-none absolute bottom-2 left-2 h-2.5 w-2.5 border-b border-l border-[#F5F0E8]/75" />
+                <span className="pointer-events-none absolute bottom-2 right-2 h-2.5 w-2.5 border-b border-r border-[#F5F0E8]/75" />
+              </div>
+
+              {/* Bottom Framed Count Bar */}
+              <div className="flex items-center justify-between gap-2 px-3 py-2.5">
+                <div className="font-display text-[38px] font-bold leading-none tracking-[-0.04em]">
                   {analytics.totals.totalAngryEvents}
                 </div>
-              </div>
-              <div
-                className="text-right font-mono text-[10px] leading-snug sm:w-full sm:border-t sm:pt-3 sm:text-left sm:text-[11px]"
-                style={{ borderColor: "rgba(250,246,240,0.35)" }}
-              >
-                {analytics.totals.totalHumanMessages.toLocaleString()} MESSAGES CHECKED
-                <br />
-                {analytics.totals.computersScanned} COMPUTERS · {analytics.totals.directInsultCount} DIRECT INSULTS
+                <div className="text-right font-mono text-[9.5px] uppercase leading-tight tracking-[0.06em] opacity-95">
+                  AUDITED OUTBURSTS
+                  <br />
+                  {analytics.totals.directInsultCount} DIRECT INSULTS
+                  <br />
+                  {analytics.totals.totalHumanMessages.toLocaleString()} MSGS
+                </div>
               </div>
             </div>
 
@@ -275,13 +439,13 @@ export function ArchiveClient({
             <div className="flex flex-col justify-between gap-4">
               <div>
                 <h1
-                  className="font-display text-3xl font-bold leading-[1.02] tracking-[-0.03em] sm:text-[46px]"
+                  className="font-display text-[44px] font-bold leading-[1.02] tracking-[-0.03em]"
                   style={{ color: "var(--color-accent)" }}
                 >
                   The AI Insult Dossier.
                 </h1>
                 <p
-                  className="mt-2.5 text-sm leading-relaxed sm:font-mono sm:text-[13px]"
+                  className="mt-2.5 font-mono text-[13px] leading-relaxed"
                   style={{ color: "var(--color-ink)" }}
                 >
                   Every time I completely lost my patience and cooked an AI model in 2026. Scroll
@@ -306,7 +470,7 @@ export function ArchiveClient({
                 </span>
               </div>
 
-              <Barcode seed="insult-dossier-2026" count={52} height={30} className="hidden sm:flex" />
+              <Barcode seed="insult-dossier-2026" count={52} height={30} />
             </div>
           </div>
 
@@ -318,10 +482,7 @@ export function ArchiveClient({
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  setActiveView("feed");
-                  document.getElementById("exhibits")?.scrollIntoView({ behavior: "smooth" });
-                }}
+                onClick={() => switchView("feed", "main-panel")}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] px-3.5 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em]"
                 style={{
                   backgroundColor:
@@ -337,10 +498,7 @@ export function ArchiveClient({
 
               <button
                 type="button"
-                onClick={() => {
-                  setActiveView("stats");
-                  document.getElementById("telemetry")?.scrollIntoView({ behavior: "smooth" });
-                }}
+                onClick={() => switchView("stats", "main-panel")}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] px-3.5 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em]"
                 style={{
                   backgroundColor:
@@ -364,7 +522,7 @@ export function ArchiveClient({
           </div>
         </div>
 
-        {/* Right: Hall of Shame Quick Leaderboard */}
+        {/* Right: Hall of Shame Quick Leaderboard (Desktop) */}
         <div id="hall-of-shame" className="flex flex-col gap-3 lg:col-span-5">
           <div className="flex items-baseline justify-between font-mono text-[11px] uppercase tracking-[0.08em]">
             <span style={{ color: "var(--color-accent)", fontWeight: 600 }}>
@@ -423,468 +581,603 @@ export function ArchiveClient({
         </div>
       </section>
 
-      {/* STATS TAB (on mobile toggleable; on desktop shown when Stats tab active OR always reachable via nav) */}
-      {activeView === "stats" && (
-        <TelemetrySection
-          analytics={analytics}
-          onFilterByModel={(model) => jumpToFeedWithFilter(() => setModelFilter(model))}
-          onFilterByComputer={(comp) => jumpToFeedWithFilter(() => setComputerFilter(comp))}
-          onFilterByTrigger={(trig) => jumpToFeedWithFilter(() => setTriggerFilter(trig))}
-          onFilterByTerm={(term) => jumpToFeedWithFilter(() => setQuery(term))}
-        />
-      )}
-
-      {/* SOCIAL FEED SECTION (Shown first by default!) */}
-      <section id="exhibits" className="flex flex-col gap-5 pt-6 sm:pt-8">
-        {/* Sticky Feed Controls */}
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
+      {/* ================================================================
+          MAIN TAB PANEL: Clean view switch without scroll jumps
+         ================================================================ */}
+      <div id="main-panel" className="scroll-mt-16 sm:scroll-mt-4">
+        {activeView === "shame" ? (
+          <section className="flex flex-col gap-4 pt-4 sm:pt-8">
+            <div className="flex items-baseline justify-between">
+              <div>
+                <h2 className="font-display text-2xl font-bold tracking-[-0.02em]">
+                  Hall of Shame
+                </h2>
+                <p className="font-mono text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
+                  Tap any AI model to jump straight to its receipts.
+                </p>
+              </div>
               <span
-                className="rounded-[2px] px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-[0.08em]"
+                className="font-mono text-[10px] uppercase"
+                style={{ color: "var(--color-accent)" }}
+              >
+                {analytics.byModel.length} MODELS
+              </span>
+            </div>
+
+            <div
+              className="-mx-4 sm:mx-0 sm:rounded-[2px]"
+              style={{
+                backgroundColor: "var(--color-surface)",
+                borderTop: "1px solid var(--color-border)",
+              }}
+            >
+              {analytics.byModel.map((m, idx) => (
+                <button
+                  key={m.model}
+                  type="button"
+                  onClick={() => jumpToFeedWithFilter(() => setModelFilter(m.model))}
+                  className="grid w-full cursor-pointer grid-cols-[44px_1fr_auto] items-center gap-3 px-4 py-3.5 text-left transition-colors active:bg-[var(--color-accent-soft)] sm:hover:bg-[var(--color-ground)]"
+                  style={{ borderBottom: "1px solid var(--color-border)" }}
+                >
+                  <span
+                    className="font-mono text-xs font-bold"
+                    style={{ color: idx < 2 ? "var(--color-accent)" : "var(--color-ink-muted)" }}
+                  >
+                    #{String(idx + 1).padStart(2, "0")}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate font-display text-[16px] font-bold">{m.model}</div>
+                    <div
+                      className="truncate font-mono text-[11px]"
+                      style={{ color: "var(--color-ink-muted)" }}
+                    >
+                      {m.signatureSin}
+                    </div>
+                  </div>
+                  <div className="flex flex-col items-end gap-0.5">
+                    <span
+                      className="rounded-[2px] px-2 py-0.5 font-mono text-[10px] font-bold uppercase"
+                      style={{
+                        backgroundColor:
+                          idx === 0
+                            ? "var(--color-accent)"
+                            : idx < 3
+                            ? "var(--color-accent-soft)"
+                            : "var(--color-surface-muted)",
+                        color:
+                          idx === 0
+                            ? "var(--color-on-accent)"
+                            : idx < 3
+                            ? "var(--color-accent)"
+                            : "var(--color-ink-muted)",
+                        border: `1px solid ${idx < 3 ? "var(--color-accent)" : "var(--color-border)"}`,
+                      }}
+                    >
+                      {m.angryCount} HITS
+                    </span>
+                    <span
+                      className="font-mono text-[10px]"
+                      style={{ color: "var(--color-ink-muted)" }}
+                    >
+                      {m.directInsultCount} insults
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        ) : activeView === "stats" ? (
+          <div className="flex flex-col gap-4">
+            <TelemetrySection
+              analytics={analytics}
+              onFilterByModel={(model) => jumpToFeedWithFilter(() => setModelFilter(model))}
+              onFilterByComputer={(comp) => jumpToFeedWithFilter(() => setComputerFilter(comp))}
+              onFilterByTrigger={(trig) => jumpToFeedWithFilter(() => setTriggerFilter(trig))}
+              onFilterByTerm={(term) => jumpToFeedWithFilter(() => setQuery(term))}
+            />
+            <div className="flex justify-center pt-2">
+              <button
+                type="button"
+                onClick={() => switchView("feed", "main-panel")}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-[2px] px-5 py-2.5 font-mono text-xs font-semibold uppercase tracking-[0.08em]"
                 style={{
                   backgroundColor: "var(--color-accent)",
                   color: "var(--color-on-accent)",
                 }}
               >
-                LIVE FEED
-              </span>
-              <h2 className="font-display text-2xl font-bold tracking-[-0.02em]">
-                The Receipts ({filteredExhibits.length})
-              </h2>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1 sm:w-64">
-                <Search
-                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
-                  style={{ color: "var(--color-ink-muted)" }}
-                />
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search quotes, insults, models…"
-                  className="w-full rounded-[2px] py-2 pl-8 pr-3 font-mono text-xs outline-none focus:border-[var(--color-accent)]"
-                  style={{
-                    backgroundColor: "var(--color-surface)",
-                    border: "1px solid var(--color-border)",
-                    color: "var(--color-ink)",
-                  }}
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowFilters((v) => !v)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] px-3 py-2 font-mono text-[11px] font-semibold uppercase"
-                style={{
-                  backgroundColor:
-                    showFilters || hasActiveFilters
-                      ? "var(--color-accent-soft)"
-                      : "var(--color-surface)",
-                  color:
-                    showFilters || hasActiveFilters ? "var(--color-accent)" : "var(--color-ink)",
-                  border: `1px solid ${
-                    showFilters || hasActiveFilters ? "var(--color-accent)" : "var(--color-border)"
-                  }`,
-                }}
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Filters</span>
+                <Flame className="h-3.5 w-3.5" />
+                Browse All {exhibits.length} Receipts
               </button>
             </div>
-          </div>
-
-          {/* Horizontal Thumb-Friendly Quick Pills */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
-            {(
-              [
-                ["featured", "Top Roasts"],
-                ["recent", "Newest"],
-                ["voted", "Most Voted"],
-                ["discussed", "Most Commented"],
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setSortBy(k)}
-                className="shrink-0 cursor-pointer rounded-[2px] px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.06em]"
-                style={{
-                  backgroundColor: sortBy === k ? "var(--color-ink)" : "var(--color-surface)",
-                  color: sortBy === k ? "var(--color-surface)" : "var(--color-ink)",
-                  border: `1px solid ${sortBy === k ? "var(--color-ink)" : "var(--color-border)"}`,
-                }}
-              >
-                {label}
-              </button>
-            ))}
-
-            <span className="h-4 w-px shrink-0" style={{ backgroundColor: "var(--color-border)" }} />
-
-            {(
-              [
-                ["all", "All"],
-                ["nuclear", "Nuclear"],
-                ["direct_insult", "Direct Insults"],
-                ["roast", "Roasts"],
-                ["scolding", "Scoldings"],
-              ] as const
-            ).map(([sev, label]) => (
-              <button
-                key={sev}
-                type="button"
-                onClick={() => setSeverityFilter(sev)}
-                className="shrink-0 cursor-pointer rounded-[2px] px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.06em]"
-                style={{
-                  backgroundColor:
-                    severityFilter === sev ? "var(--color-accent)" : "var(--color-surface)",
-                  color:
-                    severityFilter === sev ? "var(--color-on-accent)" : "var(--color-ink-muted)",
-                  border: `1px solid ${
-                    severityFilter === sev ? "var(--color-accent)" : "var(--color-border)"
-                  }`,
-                }}
-              >
-                {label}
-              </button>
-            ))}
-
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[2px] px-2.5 py-1.5 font-mono text-[11px] font-semibold uppercase"
-                style={{
-                  color: "var(--color-accent)",
-                  border: "1px dashed var(--color-accent)",
-                }}
-              >
-                <X className="h-3 w-3" /> Reset
-              </button>
-            )}
-          </div>
-
-          {/* Expandable Model / Computer / Trigger Filter Drawer */}
-          {showFilters && (
-            <div
-              className="grid grid-cols-1 gap-3 rounded-[2px] p-4 sm:grid-cols-3"
-              style={{
-                backgroundColor: "var(--color-surface)",
-                border: "1px solid var(--color-border)",
-              }}
-            >
-              <label className="flex flex-col gap-1 font-mono text-[11px] uppercase">
-                <span style={{ color: "var(--color-ink-muted)" }}>AI Model</span>
-                <select
-                  value={modelFilter}
-                  onChange={(e) => setModelFilter(e.target.value)}
-                  className="rounded-[2px] px-2.5 py-2 text-xs"
-                  style={{
-                    backgroundColor: "var(--color-ground)",
-                    border: "1px solid var(--color-border)",
-                    color: "var(--color-ink)",
-                  }}
-                >
-                  <option value="all">All Models</option>
-                  {allModels.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="flex flex-col gap-1 font-mono text-[11px] uppercase">
-                <span style={{ color: "var(--color-ink-muted)" }}>Computer</span>
-                <select
-                  value={computerFilter}
-                  onChange={(e) => setComputerFilter(e.target.value)}
-                  className="rounded-[2px] px-2.5 py-2 text-xs"
-                  style={{
-                    backgroundColor: "var(--color-ground)",
-                    border: "1px solid var(--color-border)",
-                    color: "var(--color-ink)",
-                  }}
-                >
-                  <option value="all">All Computers</option>
-                  <option value="JOHNSAX">Windows Desktop (JOHNSAX)</option>
-                  <option value="vmi3718003">Cloud PC (vmi3718003)</option>
-                  <option value="MSI">MSI Laptop</option>
-                </select>
-              </label>
-
-              <label className="flex flex-col gap-1 font-mono text-[11px] uppercase">
-                <span style={{ color: "var(--color-ink-muted)" }}>What Set Me Off</span>
-                <select
-                  value={triggerFilter}
-                  onChange={(e) => setTriggerFilter(e.target.value)}
-                  className="rounded-[2px] px-2.5 py-2 text-xs"
-                  style={{
-                    backgroundColor: "var(--color-ground)",
-                    border: "1px solid var(--color-border)",
-                    color: "var(--color-ink)",
-                  }}
-                >
-                  <option value="all">All Triggers</option>
-                  {analytics.byTrigger.map((t) => (
-                    <option key={t.category} value={t.category}>
-                      {t.category}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          )}
-        </div>
-
-        {/* Exhibit Social Feed Grid (1-col mobile, 2-col desktop) */}
-        {filteredExhibits.length === 0 ? (
-          <div
-            className="flex flex-col items-center gap-3 rounded-[2px] p-10 text-center"
-            style={{
-              backgroundColor: "var(--color-surface)",
-              border: "1px solid var(--color-border)",
-            }}
-          >
-            <p className="font-display text-lg font-bold">No exhibits match those filters.</p>
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="cursor-pointer rounded-[2px] px-4 py-2 font-mono text-xs font-semibold uppercase"
-              style={{
-                backgroundColor: "var(--color-accent)",
-                color: "var(--color-on-accent)",
-              }}
-            >
-              Reset All Filters
-            </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-            {filteredExhibits.map((exhibit) => {
-              const sev = severityMeta(exhibit.severity);
-              const exNo = String(exhibit.number).padStart(3, "0");
-              const summary = summaries[exhibit.id] || {
-                reactions: { deserved: 0, cooked: 0, models_fault: 0, too_harsh: 0 },
-                commentCount: 0,
-              };
-              const isCommentsOpen = expandedCommentId === exhibit.id;
+          <section id="exhibits" className="flex flex-col gap-3 pt-3 sm:gap-5 sm:pt-8">
+            {/* Feed Search & Filter Controls */}
+            <div className="flex flex-col gap-2.5 sm:gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+                <div className="hidden items-center gap-2.5 sm:flex">
+                  <span
+                    className="rounded-[2px] px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-[0.08em]"
+                    style={{
+                      backgroundColor: "var(--color-accent)",
+                      color: "var(--color-on-accent)",
+                    }}
+                  >
+                    LIVE FEED
+                  </span>
+                  <h2 className="font-display text-2xl font-bold tracking-[-0.02em]">
+                    The Receipts ({filteredExhibits.length})
+                  </h2>
+                </div>
 
-              return (
-                <article
-                  key={exhibit.id}
-                  className="flex flex-col justify-between gap-4 rounded-[2px] p-4 transition-colors sm:p-6"
+                <div className="flex w-full items-center gap-2 sm:w-auto">
+                  <div className="relative flex-1 sm:w-64">
+                    <Search
+                      className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
+                      style={{ color: "var(--color-ink-muted)" }}
+                    />
+                    <input
+                      type="search"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="Search quotes, insults, models…"
+                      className="w-full rounded-[3px] py-2 pl-8 pr-3 font-mono text-xs outline-none focus:border-[var(--color-accent)] sm:rounded-[2px]"
+                      style={{
+                        backgroundColor: "var(--color-surface)",
+                        border: "1px solid var(--color-border)",
+                        color: "var(--color-ink)",
+                      }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowFilters((v) => !v)}
+                    aria-label="Toggle filters"
+                    className="inline-flex h-[34px] cursor-pointer items-center gap-1.5 rounded-[3px] px-3 font-mono text-[11px] font-semibold uppercase sm:rounded-[2px]"
+                    style={{
+                      backgroundColor:
+                        showFilters || hasActiveFilters
+                          ? "var(--color-accent-soft)"
+                          : "var(--color-surface)",
+                      color:
+                        showFilters || hasActiveFilters ? "var(--color-accent)" : "var(--color-ink)",
+                      border: `1px solid ${
+                        showFilters || hasActiveFilters ? "var(--color-accent)" : "var(--color-border)"
+                      }`,
+                    }}
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Filters</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Horizontal Thumb-Friendly Quick Pills */}
+              <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:gap-2 sm:px-0">
+                {(
+                  [
+                    ["featured", "Top Roasts"],
+                    ["recent", "Newest"],
+                    ["voted", "Most Voted"],
+                    ["discussed", "Most Commented"],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setSortBy(k)}
+                    className="shrink-0 cursor-pointer rounded-full px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.05em] sm:rounded-[2px] sm:py-1.5 sm:text-[11px]"
+                    style={{
+                      backgroundColor: sortBy === k ? "var(--color-ink)" : "var(--color-surface)",
+                      color: sortBy === k ? "var(--color-surface)" : "var(--color-ink)",
+                      border: `1px solid ${sortBy === k ? "var(--color-ink)" : "var(--color-border)"}`,
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+
+                <span
+                  className="h-4 w-px shrink-0"
+                  style={{ backgroundColor: "var(--color-border)" }}
+                />
+
+                {(
+                  [
+                    ["all", "All"],
+                    ["nuclear", "Nuclear"],
+                    ["direct_insult", "Direct Insults"],
+                    ["roast", "Roasts"],
+                    ["scolding", "Scoldings"],
+                  ] as const
+                ).map(([sev, label]) => (
+                  <button
+                    key={sev}
+                    type="button"
+                    onClick={() => setSeverityFilter(sev)}
+                    className="shrink-0 cursor-pointer rounded-full px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.05em] sm:rounded-[2px] sm:py-1.5 sm:text-[11px]"
+                    style={{
+                      backgroundColor:
+                        severityFilter === sev ? "var(--color-accent)" : "var(--color-surface)",
+                      color:
+                        severityFilter === sev ? "var(--color-on-accent)" : "var(--color-ink-muted)",
+                      border: `1px solid ${
+                        severityFilter === sev ? "var(--color-accent)" : "var(--color-border)"
+                      }`,
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase sm:rounded-[2px] sm:py-1.5 sm:text-[11px]"
+                    style={{
+                      color: "var(--color-accent)",
+                      border: "1px dashed var(--color-accent)",
+                    }}
+                  >
+                    <X className="h-3 w-3" /> Reset
+                  </button>
+                )}
+              </div>
+
+              {/* Expandable Model / Computer / Trigger Filter Drawer */}
+              {showFilters && (
+                <div
+                  className="grid grid-cols-1 gap-3 rounded-[2px] p-4 sm:grid-cols-3"
                   style={{
                     backgroundColor: "var(--color-surface)",
-                    border:
-                      exhibit.severity === "nuclear"
-                        ? "1.5px solid var(--color-accent)"
-                        : "1px solid var(--color-border)",
+                    border: "1px solid var(--color-border)",
                   }}
                 >
-                  <div className="flex flex-col gap-3.5">
-                    {/* Post Header */}
-                    <div
-                      className="flex flex-wrap items-center justify-between gap-2 pb-3"
-                      style={{ borderBottom: "1px solid var(--color-border)" }}
-                    >
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Link
-                          href={`/exhibit/${exhibit.id}`}
-                          className="rounded-[2px] px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] no-underline"
-                          style={{
-                            backgroundColor: "var(--color-ink)",
-                            color: "var(--color-surface)",
-                          }}
-                        >
-                          № {exNo}
-                        </Link>
-                        <span
-                          className="rounded-[2px] px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-[0.06em]"
-                          style={{
-                            backgroundColor: sev.solid
-                              ? "var(--color-accent)"
-                              : sev.accent
-                              ? "var(--color-accent-soft)"
-                              : "transparent",
-                            color: sev.solid
-                              ? "var(--color-on-accent)"
-                              : sev.accent
-                              ? "var(--color-accent)"
-                              : sev.amber
-                              ? "var(--color-amber)"
-                              : "var(--color-ink-muted)",
-                            border: `1px solid ${
-                              sev.solid || sev.accent
-                                ? "var(--color-accent)"
-                                : sev.amber
-                                ? "var(--color-amber)"
-                                : "var(--color-border)"
-                            }`,
-                          }}
-                        >
-                          {sev.label}
-                        </span>
-                        <span
-                          className="rounded-[2px] px-2 py-0.5 font-mono text-[11px] font-semibold uppercase"
-                          style={{
-                            backgroundColor: "var(--color-surface-muted)",
-                            color: "var(--color-ink)",
-                          }}
-                        >
-                          {exhibit.model}
-                        </span>
-                      </div>
-
-                      <span
-                        className="font-mono text-[11px]"
-                        style={{ color: "var(--color-ink-muted)" }}
-                      >
-                        {exhibit.dateLabel} · {exhibit.timeWatLabel}
-                      </span>
-                    </div>
-
-                    {/* Verbatim Quote (clickable to open full exhibit thread) */}
-                    <Link href={`/exhibit/${exhibit.id}`} className="no-underline">
-                      <blockquote
-                        className="font-display text-lg font-bold leading-snug tracking-[-0.015em] transition-colors hover:text-[var(--color-accent)] sm:text-[21px]"
-                        style={{ color: "var(--color-ink)" }}
-                      >
-                        &ldquo;{exhibit.quote}&rdquo;
-                      </blockquote>
-                    </Link>
-
-                    {/* Plain-English Context */}
-                    <p
-                      className="pl-3 font-mono text-xs leading-relaxed sm:text-[13px]"
+                  <label className="flex flex-col gap-1 font-mono text-[11px] uppercase">
+                    <span style={{ color: "var(--color-ink-muted)" }}>AI Model</span>
+                    <select
+                      value={modelFilter}
+                      onChange={(e) => setModelFilter(e.target.value)}
+                      className="rounded-[2px] px-2.5 py-2 text-xs"
                       style={{
-                        borderLeft: "2px solid var(--color-accent)",
-                        color: "var(--color-ink-muted)",
+                        backgroundColor: "var(--color-ground)",
+                        border: "1px solid var(--color-border)",
+                        color: "var(--color-ink)",
                       }}
                     >
-                      <strong style={{ color: "var(--color-ink)" }}>Why I snapped:</strong>{" "}
-                      {exhibit.whatHappened}
-                    </p>
+                      <option value="all">All Models</option>
+                      {allModels.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
 
-                    {/* Subtle metadata tags */}
-                    <div
-                      className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] uppercase tracking-[0.05em]"
-                      style={{ color: "var(--color-ink-muted)" }}
+                  <label className="flex flex-col gap-1 font-mono text-[11px] uppercase">
+                    <span style={{ color: "var(--color-ink-muted)" }}>Computer</span>
+                    <select
+                      value={computerFilter}
+                      onChange={(e) => setComputerFilter(e.target.value)}
+                      className="rounded-[2px] px-2.5 py-2 text-xs"
+                      style={{
+                        backgroundColor: "var(--color-ground)",
+                        border: "1px solid var(--color-border)",
+                        color: "var(--color-ink)",
+                      }}
                     >
-                      <span>{friendlyComputer(exhibit.computer)}</span>
-                      <span>·</span>
-                      <span>{exhibit.projectArea}</span>
-                      <span>·</span>
-                      <span>{exhibit.inputStyle === "voice" ? "Voice Dictated" : "Typed"}</span>
-                    </div>
-                  </div>
+                      <option value="all">All Computers</option>
+                      <option value="JOHNSAX">Windows Desktop (JOHNSAX)</option>
+                      <option value="vmi3718003">Cloud PC (vmi3718003)</option>
+                      <option value="MSI">MSI Laptop</option>
+                    </select>
+                  </label>
 
-                  {/* Social Action Footer */}
-                  <div className="flex flex-col gap-3">
-                    <div
-                      className="flex flex-wrap items-center justify-between gap-2 pt-3"
-                      style={{ borderTop: "1px solid var(--color-border)" }}
+                  <label className="flex flex-col gap-1 font-mono text-[11px] uppercase">
+                    <span style={{ color: "var(--color-ink-muted)" }}>What Set Me Off</span>
+                    <select
+                      value={triggerFilter}
+                      onChange={(e) => setTriggerFilter(e.target.value)}
+                      className="rounded-[2px] px-2.5 py-2 text-xs"
+                      style={{
+                        backgroundColor: "var(--color-ground)",
+                        border: "1px solid var(--color-border)",
+                        color: "var(--color-ink)",
+                      }}
                     >
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => quickReact(exhibit.id, "deserved")}
-                          className="cursor-pointer rounded-[2px] px-2.5 py-1.5 font-mono text-[11px] font-semibold uppercase transition-colors hover:border-[var(--color-accent)]"
-                          style={{
-                            backgroundColor: "var(--color-ground)",
-                            border: "1px solid var(--color-border)",
-                            color: "var(--color-ink)",
-                          }}
-                        >
-                          Deserved · {summary.reactions.deserved}
-                        </button>
+                      <option value="all">All Triggers</option>
+                      {analytics.byTrigger.map((t) => (
+                        <option key={t.category} value={t.category}>
+                          {t.category}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              )}
+            </div>
 
-                        <button
-                          type="button"
-                          onClick={() => quickReact(exhibit.id, "cooked")}
-                          className="cursor-pointer rounded-[2px] px-2.5 py-1.5 font-mono text-[11px] font-semibold uppercase transition-colors hover:border-[var(--color-accent)]"
-                          style={{
-                            backgroundColor: "var(--color-ground)",
-                            border: "1px solid var(--color-border)",
-                            color: "var(--color-ink)",
-                          }}
-                        >
-                          Cooked · {summary.reactions.cooked}
-                        </button>
+            {/* Exhibit Social Feed: Edge-to-edge timeline on mobile, 2-col editorial grid on desktop */}
+            {filteredExhibits.length === 0 ? (
+              <div
+                className="flex flex-col items-center gap-3 rounded-[2px] p-10 text-center"
+                style={{
+                  backgroundColor: "var(--color-surface)",
+                  border: "1px solid var(--color-border)",
+                }}
+              >
+                <p className="font-display text-lg font-bold">No exhibits match those filters.</p>
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="cursor-pointer rounded-[2px] px-4 py-2 font-mono text-xs font-semibold uppercase"
+                  style={{
+                    backgroundColor: "var(--color-accent)",
+                    color: "var(--color-on-accent)",
+                  }}
+                >
+                  Reset All Filters
+                </button>
+              </div>
+            ) : (
+              <div className="-mx-4 flex flex-col divide-y sm:mx-0 sm:grid sm:grid-cols-1 sm:gap-5 sm:divide-y-0 lg:grid-cols-2" style={{ borderColor: "var(--color-border)" }}>
+                {filteredExhibits.map((exhibit) => {
+                  const sev = severityMeta(exhibit.severity);
+                  const exNo = String(exhibit.number).padStart(3, "0");
+                  const summary = summaries[exhibit.id] || {
+                    reactions: { deserved: 0, cooked: 0, models_fault: 0, too_harsh: 0 },
+                    commentCount: 0,
+                  };
+                  const myReacts = myReactionsMap[exhibit.id] || [];
+                  const deservedActive = myReacts.includes("deserved");
+                  const cookedActive = myReacts.includes("cooked");
+                  const isCommentsOpen = expandedCommentId === exhibit.id;
 
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedCommentId(isCommentsOpen ? null : exhibit.id)
-                          }
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] px-2.5 py-1.5 font-mono text-[11px] font-semibold uppercase transition-colors"
+                  return (
+                    <article
+                      key={exhibit.id}
+                      className={`flex flex-col justify-between gap-3.5 px-4 py-4 transition-colors sm:gap-4 sm:rounded-[2px] sm:p-6 ${
+                        exhibit.severity === "nuclear"
+                          ? "border-b-[1.5px] sm:border-[1.5px]"
+                          : "border-b sm:border"
+                      }`}
+                      style={{
+                        backgroundColor: "var(--color-surface)",
+                        borderColor:
+                          exhibit.severity === "nuclear"
+                            ? "var(--color-accent)"
+                            : "var(--color-border)",
+                      }}
+                    >
+                      <div className="flex flex-col gap-3">
+                        {/* Social Post Header */}
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            {/* Small Duotone Avatar on mobile social posts */}
+                            <Link
+                              href={`/exhibit/${exhibit.id}`}
+                              className="h-8 w-8 shrink-0 overflow-hidden rounded-full sm:hidden"
+                              style={{ border: "1.5px solid var(--color-accent)" }}
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src="/jstar-duotone.jpg"
+                                alt="JStar"
+                                className="h-full w-full object-cover object-top"
+                              />
+                            </Link>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <Link
+                                  href={`/exhibit/${exhibit.id}`}
+                                  className="rounded-[2px] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] no-underline sm:px-2 sm:text-[11px]"
+                                  style={{
+                                    backgroundColor: "var(--color-ink)",
+                                    color: "var(--color-surface)",
+                                  }}
+                                >
+                                  #{exNo}
+                                </Link>
+                                <span
+                                  className="rounded-[2px] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase sm:px-2 sm:text-[11px]"
+                                  style={{
+                                    backgroundColor: "var(--color-surface-muted)",
+                                    color: "var(--color-ink)",
+                                  }}
+                                >
+                                  {exhibit.model}
+                                </span>
+                                <span
+                                  className="rounded-[2px] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-[0.05em] sm:px-2 sm:text-[10.5px]"
+                                  style={{
+                                    backgroundColor: sev.solid
+                                      ? "var(--color-accent)"
+                                      : sev.accent
+                                      ? "var(--color-accent-soft)"
+                                      : "transparent",
+                                    color: sev.solid
+                                      ? "var(--color-on-accent)"
+                                      : sev.accent
+                                      ? "var(--color-accent)"
+                                      : sev.amber
+                                      ? "var(--color-amber)"
+                                      : "var(--color-ink-muted)",
+                                    border: `1px solid ${
+                                      sev.solid || sev.accent
+                                        ? "var(--color-accent)"
+                                        : sev.amber
+                                        ? "var(--color-amber)"
+                                        : "var(--color-border)"
+                                    }`,
+                                  }}
+                                >
+                                  {sev.label}
+                                </span>
+                              </div>
+                              <div
+                                className="mt-0.5 font-mono text-[10px]"
+                                style={{ color: "var(--color-ink-muted)" }}
+                              >
+                                {exhibit.dateLabel} · {exhibit.timeWatLabel} · {friendlyComputer(exhibit.computer)}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Verbatim Quote */}
+                        <Link href={`/exhibit/${exhibit.id}`} className="no-underline">
+                          <blockquote
+                            className="font-display text-[18px] font-bold leading-[1.32] tracking-[-0.015em] transition-colors hover:text-[var(--color-accent)] sm:text-[21px] sm:leading-snug"
+                            style={{ color: "var(--color-ink)" }}
+                          >
+                            &ldquo;{exhibit.quote}&rdquo;
+                          </blockquote>
+                        </Link>
+
+                        {/* Plain-English Context */}
+                        <p
+                          className="pl-3 text-[13px] leading-relaxed sm:font-mono"
                           style={{
-                            backgroundColor: isCommentsOpen
-                              ? "var(--color-accent-soft)"
-                              : "var(--color-ground)",
-                            border: `1px solid ${
-                              isCommentsOpen ? "var(--color-accent)" : "var(--color-border)"
-                            }`,
-                            color: isCommentsOpen ? "var(--color-accent)" : "var(--color-ink)",
+                            borderLeft: "2px solid var(--color-accent)",
+                            color: "var(--color-ink-muted)",
                           }}
                         >
-                          <MessageSquare className="h-3 w-3" />
-                          <span>{summary.commentCount}</span>
-                          {isCommentsOpen ? (
-                            <ChevronUp className="h-3 w-3" />
-                          ) : (
-                            <ChevronDown className="h-3 w-3" />
-                          )}
-                        </button>
+                          <strong style={{ color: "var(--color-ink)" }}>Why I snapped:</strong>{" "}
+                          {exhibit.whatHappened}
+                        </p>
+
+                        {/* Subtle project/input metadata */}
+                        <div
+                          className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[10px] uppercase tracking-[0.05em]"
+                          style={{ color: "var(--color-ink-muted)" }}
+                        >
+                          <span>{exhibit.projectArea}</span>
+                          <span>·</span>
+                          <span>{exhibit.inputStyle === "voice" ? "Voice Dictated" : "Typed"}</span>
+                        </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => setShareExhibit(exhibit)}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] transition-colors hover:bg-[var(--color-accent)] hover:text-[var(--color-on-accent)]"
-                        style={{
-                          backgroundColor: "transparent",
-                          border: "1px solid var(--color-accent)",
-                          color: "var(--color-accent)",
-                        }}
-                      >
-                        <Share2 className="h-3 w-3" />
-                        Share PNG
-                      </button>
-                    </div>
+                      {/* Social Action Footer (Clean 4-slot action bar on mobile, crisp row on desktop) */}
+                      <div className="flex flex-col gap-3">
+                        <div
+                          className="grid grid-cols-4 gap-1.5 pt-2.5 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:pt-3"
+                          style={{ borderTop: "1px solid var(--color-border)" }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => quickReact(exhibit.id, "deserved")}
+                            className="flex h-9 cursor-pointer items-center justify-center gap-1 rounded-[3px] px-1.5 font-mono text-[10px] font-semibold uppercase transition-colors hover:border-[var(--color-accent)] sm:h-auto sm:rounded-[2px] sm:px-2.5 sm:py-1.5 sm:text-[11px]"
+                            style={{
+                              backgroundColor: deservedActive
+                                ? "var(--color-accent)"
+                                : "var(--color-ground)",
+                              border: `1px solid ${
+                                deservedActive ? "var(--color-accent)" : "var(--color-border)"
+                              }`,
+                              color: deservedActive
+                                ? "var(--color-on-accent)"
+                                : "var(--color-ink)",
+                            }}
+                          >
+                            <span>Deserved</span>
+                            <span className="opacity-80">{summary.reactions.deserved}</span>
+                          </button>
 
-                    {/* Inline Expandable Anonymous Comments */}
-                    {isCommentsOpen && (
-                      <div className="pt-1">
-                        <ExhibitSocialPanel
-                          exhibitId={exhibit.id}
-                          device={device}
-                          compact
-                          onSummaryChange={handleSummaryChange}
-                        />
+                          <button
+                            type="button"
+                            onClick={() => quickReact(exhibit.id, "cooked")}
+                            className="flex h-9 cursor-pointer items-center justify-center gap-1 rounded-[3px] px-1.5 font-mono text-[10px] font-semibold uppercase transition-colors hover:border-[var(--color-accent)] sm:h-auto sm:rounded-[2px] sm:px-2.5 sm:py-1.5 sm:text-[11px]"
+                            style={{
+                              backgroundColor: cookedActive
+                                ? "var(--color-accent)"
+                                : "var(--color-ground)",
+                              border: `1px solid ${
+                                cookedActive ? "var(--color-accent)" : "var(--color-border)"
+                              }`,
+                              color: cookedActive ? "var(--color-on-accent)" : "var(--color-ink)",
+                            }}
+                          >
+                            <span>Cooked</span>
+                            <span className="opacity-80">{summary.reactions.cooked}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedCommentId(isCommentsOpen ? null : exhibit.id)
+                            }
+                            className="flex h-9 cursor-pointer items-center justify-center gap-1 rounded-[3px] px-1.5 font-mono text-[10px] font-semibold uppercase transition-colors sm:h-auto sm:rounded-[2px] sm:px-2.5 sm:py-1.5 sm:text-[11px]"
+                            style={{
+                              backgroundColor: isCommentsOpen
+                                ? "var(--color-accent-soft)"
+                                : "var(--color-ground)",
+                              border: `1px solid ${
+                                isCommentsOpen ? "var(--color-accent)" : "var(--color-border)"
+                              }`,
+                              color: isCommentsOpen ? "var(--color-accent)" : "var(--color-ink)",
+                            }}
+                          >
+                            <MessageSquare className="h-3 w-3" />
+                            <span>{summary.commentCount}</span>
+                            {isCommentsOpen ? (
+                              <ChevronUp className="hidden h-3 w-3 sm:inline" />
+                            ) : (
+                              <ChevronDown className="hidden h-3 w-3 sm:inline" />
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setShareExhibit(exhibit)}
+                            className="flex h-9 cursor-pointer items-center justify-center gap-1 rounded-[3px] px-2 font-mono text-[10px] font-semibold uppercase tracking-[0.04em] transition-colors hover:bg-[var(--color-accent)] hover:text-[var(--color-on-accent)] sm:ml-auto sm:h-auto sm:rounded-[2px] sm:px-3 sm:py-1.5 sm:text-[11px]"
+                            style={{
+                              backgroundColor: "transparent",
+                              border: "1px solid var(--color-accent)",
+                              color: "var(--color-accent)",
+                            }}
+                          >
+                            <Share2 className="h-3 w-3" />
+                            <span>PNG</span>
+                          </button>
+                        </div>
+
+                        {/* Inline Expandable Anonymous Comments */}
+                        {isCommentsOpen && (
+                          <div className="pt-1">
+                            <ExhibitSocialPanel
+                              exhibitId={exhibit.id}
+                              device={device}
+                              compact
+                              onSummaryChange={handleSummaryChange}
+                            />
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="flex justify-center pt-4">
+              <button
+                type="button"
+                onClick={() => switchView("stats", "main-panel")}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-[2px] px-5 py-2.5 font-mono text-xs font-semibold uppercase tracking-[0.08em]"
+                style={{
+                  backgroundColor: "var(--color-surface)",
+                  color: "var(--color-accent)",
+                  border: "1px solid var(--color-accent)",
+                }}
+              >
+                <BarChart3 className="h-3.5 w-3.5" />
+                View Full Stats &amp; Patterns
+              </button>
+            </div>
+          </section>
         )}
-      </section>
-
-      {/* Also show full Telemetry below the feed on desktop when in Feed mode so visitors scrolling down see everything */}
-      {activeView === "feed" && (
-        <div className="mt-10">
-          <TelemetrySection
-            analytics={analytics}
-            onFilterByModel={(model) => jumpToFeedWithFilter(() => setModelFilter(model))}
-            onFilterByComputer={(comp) => jumpToFeedWithFilter(() => setComputerFilter(comp))}
-            onFilterByTrigger={(trig) => jumpToFeedWithFilter(() => setTriggerFilter(trig))}
-            onFilterByTerm={(term) => jumpToFeedWithFilter(() => setQuery(term))}
-          />
-        </div>
-      )}
+      </div>
 
       {/* Footer */}
       <footer
@@ -901,44 +1194,48 @@ export function ArchiveClient({
         <span>ANONYMOUS COMMENTS &amp; VERDICTS · NO LOGIN REQUIRED</span>
       </footer>
 
-      {/* Mobile Bottom Social Tab Bar */}
+      {/* Native-Style Frosted Mobile Bottom Tab Bar (4 tabs) */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-3 sm:hidden"
+        className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-4 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:hidden"
         style={{
-          backgroundColor: "var(--color-surface)",
+          backgroundColor: "color-mix(in srgb, var(--color-surface) 92%, transparent)",
           borderTop: "1.5px solid var(--color-accent)",
         }}
       >
         <button
           type="button"
-          onClick={() => {
-            setActiveView("feed");
-            window.scrollTo({ top: 0, behavior: "smooth" });
-          }}
+          onClick={() => switchView("feed", "top")}
           className="flex cursor-pointer flex-col items-center justify-center gap-0.5 py-2.5 font-mono text-[10px] font-semibold uppercase"
           style={{
             color: activeView === "feed" ? "var(--color-accent)" : "var(--color-ink-muted)",
           }}
         >
-          <Flame className="h-4 w-4" />
+          <Flame className="h-[18px] w-[18px]" />
           Feed
         </button>
 
         <button
           type="button"
-          onClick={() => {
-            setActiveView("stats");
-            setTimeout(() => {
-              document.getElementById("telemetry")?.scrollIntoView({ behavior: "smooth" });
-            }, 60);
+          onClick={() => switchView("shame", "main-panel")}
+          className="flex cursor-pointer flex-col items-center justify-center gap-0.5 py-2.5 font-mono text-[10px] font-semibold uppercase"
+          style={{
+            color: activeView === "shame" ? "var(--color-accent)" : "var(--color-ink-muted)",
           }}
+        >
+          <Trophy className="h-[18px] w-[18px]" />
+          Shame
+        </button>
+
+        <button
+          type="button"
+          onClick={() => switchView("stats", "main-panel")}
           className="flex cursor-pointer flex-col items-center justify-center gap-0.5 py-2.5 font-mono text-[10px] font-semibold uppercase"
           style={{
             color: activeView === "stats" ? "var(--color-accent)" : "var(--color-ink-muted)",
           }}
         >
-          <BarChart3 className="h-4 w-4" />
+          <BarChart3 className="h-[18px] w-[18px]" />
           Stats
         </button>
 
@@ -948,14 +1245,18 @@ export function ArchiveClient({
           className="flex cursor-pointer flex-col items-center justify-center gap-0.5 py-2.5 font-mono text-[10px] font-semibold uppercase"
           style={{ color: "var(--color-ink-muted)" }}
         >
-          <Shuffle className="h-4 w-4" />
-          Random PNG
+          <Shuffle className="h-[18px] w-[18px]" />
+          Random
         </button>
       </nav>
 
       {/* PNG Receipt Share Studio Modal */}
       {shareExhibit && (
-        <ShareModal exhibit={shareExhibit} onClose={() => setShareExhibit(null)} />
+        <ShareModal
+          exhibit={shareExhibit}
+          onClose={() => setShareExhibit(null)}
+          onShuffle={openRandomRoast}
+        />
       )}
     </div>
   );

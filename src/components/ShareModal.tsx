@@ -1,19 +1,22 @@
 "use client";
 
-import React, { useState } from "react";
-import { Check, Copy, Download, ExternalLink, Share2, X } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Check, Copy, Download, ExternalLink, Loader2, Share2, Shuffle, X } from "lucide-react";
 import type { Exhibit } from "@/data/types";
 
 export function ShareModal({
   exhibit,
   onClose,
+  onShuffle,
 }: {
   exhibit: Exhibit;
   onClose: () => void;
+  onShuffle?: () => void;
 }) {
   const [format, setFormat] = useState<"landscape" | "story">("landscape");
   const [copied, setCopied] = useState(false);
   const [sharingNative, setSharingNative] = useState(false);
+  const [imgLoaded, setImgLoaded] = useState(false);
 
   const origin =
     typeof window !== "undefined"
@@ -23,6 +26,10 @@ export function ShareModal({
   const previewSrc = `/api/share/${exhibit.id}?format=${format}`;
   const downloadSrc = `/api/share/${exhibit.id}?format=${format}&download=1`;
   const exhibitNo = String(exhibit.number).padStart(3, "0");
+
+  useEffect(() => {
+    setImgLoaded(false);
+  }, [previewSrc]);
 
   async function handleCopy() {
     try {
@@ -103,18 +110,35 @@ export function ShareModal({
               EXHIBIT № {exhibitNo}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close share studio"
-            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[2px]"
-            style={{
-              border: "1px solid var(--color-border)",
-              color: "var(--color-ink)",
-            }}
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            {onShuffle && (
+              <button
+                type="button"
+                onClick={onShuffle}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] px-2.5 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.06em]"
+                style={{
+                  backgroundColor: "var(--color-ground)",
+                  border: "1px solid var(--color-border)",
+                  color: "var(--color-ink)",
+                }}
+              >
+                <Shuffle className="h-3.5 w-3.5" />
+                Another
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close share studio"
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[2px]"
+              style={{
+                border: "1px solid var(--color-border)",
+                color: "var(--color-ink)",
+              }}
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         {/* Aspect ratio selector */}
@@ -161,24 +185,67 @@ export function ShareModal({
           </span>
         </div>
 
-        {/* Live Rendered PNG Preview */}
+        {/* Live Rendered PNG Preview with Instant Card Fallback */}
         <div
-          className="flex items-center justify-center overflow-hidden rounded-[2px] p-3"
+          className="relative flex items-center justify-center overflow-hidden rounded-[2px] p-3"
           style={{
             backgroundColor: "var(--color-surface-muted)",
             border: "1px solid var(--color-border)",
           }}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={previewSrc}
-            alt={`Rendered PNG share card for Exhibit ${exhibitNo}`}
+          <div
             className={
               format === "story"
-                ? "max-h-[420px] w-auto object-contain"
-                : "w-full h-auto object-contain"
+                ? "relative aspect-[4/5] w-full max-w-[336px] overflow-hidden"
+                : "relative aspect-[1200/630] w-full overflow-hidden"
             }
-          />
+            style={{ backgroundColor: "#E8E4DC" }}
+          >
+            {!imgLoaded && (
+              <div
+                className="absolute inset-0 flex flex-col justify-between p-4 sm:p-6"
+                style={{
+                  backgroundColor: "#F3F0EA",
+                  border: "2px solid #C22B24",
+                  color: "#1C1715",
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className="px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.08em]"
+                    style={{ backgroundColor: "#C22B24", color: "#FAF6F0" }}
+                  >
+                    EXHIBIT #{exhibitNo}
+                  </span>
+                  <span
+                    className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase"
+                    style={{ color: "#6D5C54" }}
+                  >
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    Preparing PNG…
+                  </span>
+                </div>
+                <p className="line-clamp-4 font-display text-sm font-bold leading-snug sm:text-lg">
+                  &ldquo;{exhibit.quote}&rdquo;
+                </p>
+                <div className="flex items-center justify-between font-mono text-[10px] uppercase" style={{ color: "#C22B24" }}>
+                  <span>{exhibit.model}</span>
+                  <span>{exhibit.dateLabel}</span>
+                </div>
+              </div>
+            )}
+
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              key={previewSrc}
+              src={previewSrc}
+              alt={`Rendered PNG share card for Exhibit ${exhibitNo}`}
+              onLoad={() => setImgLoaded(true)}
+              className={`h-full w-full object-contain transition-opacity duration-200 ${
+                imgLoaded ? "opacity-100" : "opacity-0"
+              }`}
+            />
+          </div>
         </div>
 
         {/* Action Grid */}

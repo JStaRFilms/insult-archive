@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, Copy, Download, ExternalLink, Share2 } from "lucide-react";
+import { ArrowLeft, Check, Copy, Download, ExternalLink, Loader2, Share2 } from "lucide-react";
 import type { Exhibit } from "@/data/types";
 import { DeviceIdentity, getOrCreateBrowserDeviceIdentity } from "@/lib/device-tag";
 import { ExhibitSocialPanel } from "./ExhibitSocialPanel";
@@ -23,6 +23,7 @@ export function ExhibitDetailClient({
   const [format, setFormat] = useState<"landscape" | "story">("landscape");
   const [copied, setCopied] = useState(false);
   const [canNativeShare, setCanNativeShare] = useState(false);
+  const [imgLoaded, setImgLoaded] = useState(false);
 
   useEffect(() => {
     setDevice(getOrCreateBrowserDeviceIdentity());
@@ -35,6 +36,10 @@ export function ExhibitDetailClient({
   const permalink = `${origin}/exhibit/${exhibit.id}`;
   const previewSrc = `/api/share/${exhibit.id}?format=${format}`;
   const downloadSrc = `/api/share/${exhibit.id}?format=${format}&download=1`;
+
+  useEffect(() => {
+    setImgLoaded(false);
+  }, [previewSrc]);
 
   async function copyLink() {
     try {
@@ -237,16 +242,38 @@ export function ExhibitDetailClient({
               border: "1px solid var(--color-border)",
             }}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={previewSrc}
-              alt={`Shareable PNG card for Exhibit ${exNo}`}
+            <div
               className={
                 format === "story"
-                  ? "max-h-[380px] w-auto object-contain"
-                  : "h-auto w-full object-contain"
+                  ? "relative aspect-[4/5] w-full max-w-[304px] overflow-hidden"
+                  : "relative aspect-[1200/630] w-full overflow-hidden"
               }
-            />
+              style={{ backgroundColor: "#E8E4DC" }}
+            >
+              {!imgLoaded && (
+                <div
+                  className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 font-mono text-[11px] uppercase"
+                  style={{
+                    backgroundColor: "#F3F0EA",
+                    border: "1.5px solid #C22B24",
+                    color: "#6D5C54",
+                  }}
+                >
+                  <Loader2 className="h-4 w-4 animate-spin" style={{ color: "#C22B24" }} />
+                  <span>Preparing PNG…</span>
+                </div>
+              )}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                key={previewSrc}
+                src={previewSrc}
+                alt={`Shareable PNG card for Exhibit ${exNo}`}
+                onLoad={() => setImgLoaded(true)}
+                className={`h-full w-full object-contain transition-opacity duration-200 ${
+                  imgLoaded ? "opacity-100" : "opacity-0"
+                }`}
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">

@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og";
 import { NextRequest } from "next/server";
 import { ARCHIVE_ANALYTICS, getExhibitById } from "@/data/archive";
 
-export const runtime = "nodejs";
+export const runtime = "edge";
 
 function friendlyComputer(c: string): string {
   if (c === "JOHNSAX") return "WINDOWS DESKTOP";
@@ -264,15 +264,16 @@ export async function GET(
     { width, height }
   );
 
+  const headers = new Headers(image.headers);
+  headers.set(
+    "Cache-Control",
+    "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800"
+  );
   if (download) {
-    const headers = new Headers(image.headers);
     headers.set(
       "Content-Disposition",
       `attachment; filename="insult-exhibit-${exhibitNo}-${format}.png"`
     );
-    headers.set("Cache-Control", "public, max-age=3600");
-    return new Response(image.body, { status: image.status, headers });
   }
-
-  return image;
+  return new Response(image.body, { status: image.status, headers });
 }
