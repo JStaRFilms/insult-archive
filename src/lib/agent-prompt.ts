@@ -1,18 +1,20 @@
 import { DOSSIER_SCHEMA_VERSION } from "./dossier-schema";
 
-export const AGENT_EXPORT_PROMPT = `Audit my local AI coding & chat history (read-only — do not modify any files outside the export) and generate a JSON file called \`my-insult-dossier.json\` that catalogs every time I got angry at, roasted, or insulted an AI model.
+export const AGENT_EXPORT_PROMPT = `Run a read-only audit across my AI coding & chat history (you may run this in the background and fan out read-only subagents across linked machines/environments if available) and generate a single JSON file called \`my-insult-dossier.json\` cataloging every time I got angry at, roasted, or insulted an AI model.
 
-WHERE TO LOOK (check whatever exists on this machine):
+WHERE TO SCAN (read-only — check every source available across this machine and any linked fleet/environments):
+- T3 Code (local threads + any linked remote machines/environments you have read access to)
 - Claude Code (~/.claude/projects/**/*.jsonl)
-- Codex CLI (~/.codex/sessions/**/*.jsonl)
-- Cursor / Windsurf / VS Code chat storage
-- Gemini CLI / Antigravity / OpenCode / T3 Code / Pi local session logs
-- Any exported ChatGPT/Claude conversations.json in my workspace if present
+- Codex CLI / Codex App (~/.codex/sessions/**/*.jsonl)
+- Cursor / Windsurf / VS Code / Cline / Roo local chat storage
+- Gemini CLI / Antigravity / OpenCode / Pi / Aider session logs
+- T3 Chat, ChatGPT, or Claude exports (e.g. conversations.json or *.json exports in my workspace or ~/Downloads if present)
 
-STRICT PRIVACY & SAFETY RULES (CRITICAL):
-- NEVER include API keys, tokens, passwords, connection strings, private emails, phone numbers, client names, or local file paths (/Users/..., C:\\Users\\...). Redact any sensitive fragments before writing JSON.
-- Output ONLY valid JSON (no markdown fences, no commentary) matching schemaVersion "${DOSSIER_SCHEMA_VERSION}".
-- Keep curated exhibits between 10 and 100 of the funniest / sharpest real verbatim human quotes (no fabricated quotes!).
+STRICT PRIVACY & READ-ONLY RULES (CRITICAL):
+- READ-ONLY: Never modify project code, never read .env files / SSH keys / credentials, and NEVER upload or send data over the network yourself. Only write the final local file \`./my-insult-dossier.json\`.
+- ZERO LEAKS: Strip/redact all API keys (sk-, ghp_, AIza, AKIA, JWTs, Bearer tokens), passwords, DB URLs, private emails, phone numbers, client names, private repo secrets, and local home paths (/Users/..., C:\\Users\\...) before writing JSON.
+- REAL QUOTES ONLY: Curate 10 to 100 of the funniest / sharpest verbatim human quotes (no fabricated quotes, no paraphrasing).
+- Output valid JSON matching schemaVersion "${DOSSIER_SCHEMA_VERSION}" with accurate aggregate totals across every machine and tool scanned (set \`computersScanned\` to the number of machines checked).
 
 REQUIRED JSON FORMAT:
 {
@@ -74,7 +76,7 @@ REQUIRED JSON FORMAT:
   ]
 }
 
-Write the finished JSON to ./my-insult-dossier.json and tell me when it's ready so I can upload it to insult.jstarstudios.com/upload.`;
+Write the finished JSON to ./my-insult-dossier.json and reply with my top stats + file path when done so I can review and upload it at insult.jstarstudios.com/upload.`;
 
 export const SAMPLE_DOSSIER_JSON = JSON.stringify(
   {

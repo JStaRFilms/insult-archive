@@ -758,9 +758,9 @@ export function UploadStudioClient({
                 1
               </span>
               <div>
-                <h2 className="font-display text-base font-bold">Copy the prompt for your AI</h2>
+                <h2 className="font-display text-base font-bold">Copy the fleet &amp; background prompt</h2>
                 <p className="text-xs" style={{ color: "var(--color-ink-muted)" }}>
-                  Paste it into Claude Code, Cursor, Codex, or Antigravity to generate your JSON file.
+                  Paste into T3 Code, Claude Code, Codex, Cursor, or spin up a background agent to scan all your machines &amp; chat exports.
                 </p>
               </div>
             </div>
@@ -807,6 +807,14 @@ export function UploadStudioClient({
                 <span>Try sample</span>
               </button>
             </div>
+
+            <p
+              className="flex items-center gap-1.5 text-[11px]"
+              style={{ color: "var(--color-ink-muted)" }}
+            >
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--color-accent)" }} />
+              <span>Read-only · Zero secrets leave your machine · Review &amp; uncheck quotes before publishing.</span>
+            </p>
 
             {showPromptText && (
               <pre
