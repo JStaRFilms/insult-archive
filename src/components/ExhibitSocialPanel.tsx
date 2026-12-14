@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { ArrowUp, MessageSquare, Send } from "lucide-react";
+import type { AuthSessionUser } from "@/data/types";
 import type { DeviceIdentity } from "@/lib/device-tag";
 import type { ExhibitSocialState, ReactionKey } from "@/lib/social-store";
 
@@ -25,11 +27,13 @@ function formatRelative(iso: string): string {
 export function ExhibitSocialPanel({
   exhibitId,
   device,
+  currentUser,
   compact = false,
   onSummaryChange,
 }: {
   exhibitId: string;
   device: DeviceIdentity | null;
+  currentUser?: AuthSessionUser | null;
   compact?: boolean;
   onSummaryChange?: (
     exhibitId: string,
@@ -129,7 +133,7 @@ export function ExhibitSocialPanel({
         })}
       </div>
 
-      {/* Anonymous comment composer */}
+      {/* Comment composer (Account @username or anonymous device tag) */}
       <div
         className="flex flex-col gap-3 rounded-[2px] p-4"
         style={{
@@ -143,9 +147,28 @@ export function ExhibitSocialPanel({
             style={{ color: "var(--color-ink)" }}
           >
             <MessageSquare className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
-            ANONYMOUS JURY THREAD ({comments.length})
+            JURY THREAD ({comments.length})
           </span>
-          {device && (
+
+          {currentUser ? (
+            <span
+              className="inline-flex items-center gap-1.5 font-mono text-[11px]"
+              style={{ color: "var(--color-ink-muted)" }}
+            >
+              <span
+                className="inline-block h-2 w-2"
+                style={{ backgroundColor: currentUser.accentHex }}
+              />
+              POSTING AS{" "}
+              <Link
+                href={`/${currentUser.username}`}
+                className="font-bold no-underline hover:underline"
+                style={{ color: "var(--color-accent)" }}
+              >
+                @{currentUser.username}
+              </Link>
+            </span>
+          ) : device ? (
             <span
               className="inline-flex items-center gap-1.5 font-mono text-[11px]"
               style={{ color: "var(--color-ink-muted)" }}
@@ -154,9 +177,19 @@ export function ExhibitSocialPanel({
                 className="inline-block h-2 w-2"
                 style={{ backgroundColor: device.accentHex }}
               />
-              POSTING AS <strong style={{ color: "var(--color-ink)" }}>{device.tagCode}</strong>
+              <span>
+                ANON <strong style={{ color: "var(--color-ink)" }}>{device.tagCode}</strong>
+              </span>
+              <span>·</span>
+              <Link
+                href="/login"
+                className="no-underline hover:underline"
+                style={{ color: "var(--color-accent)" }}
+              >
+                Use @username
+              </Link>
             </span>
-          )}
+          ) : null}
         </div>
 
         <form onSubmit={handleCommentSubmit} className="flex flex-col gap-2 sm:flex-row">
@@ -165,7 +198,11 @@ export function ExhibitSocialPanel({
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             maxLength={500}
-            placeholder="Drop your verdict anonymously — your device tag attaches automatically…"
+            placeholder={
+              currentUser
+                ? `Reply as @${currentUser.username}…`
+                : "Drop a verdict anonymously (or sign in to post as @username)…"
+            }
             className="flex-1 rounded-[2px] px-3 py-2 font-mono text-xs outline-none focus:border-[var(--color-accent)]"
             style={{
               backgroundColor: compact ? "var(--color-surface)" : "var(--color-ground)",
@@ -197,11 +234,11 @@ export function ExhibitSocialPanel({
         {/* Comment List */}
         {loading ? (
           <p className="font-mono text-xs" style={{ color: "var(--color-ink-muted)" }}>
-            Loading anonymous jury thread…
+            Loading thread…
           </p>
         ) : comments.length === 0 ? (
           <p className="font-mono text-xs" style={{ color: "var(--color-ink-muted)" }}>
-            No anonymous verdicts yet. Be the first device tag to weigh in on this exhibit.
+            No replies yet. Drop the first take on this exhibit.
           </p>
         ) : (
           <div className="flex flex-col divide-y" style={{ borderColor: "var(--color-border)" }}>
@@ -217,8 +254,31 @@ export function ExhibitSocialPanel({
                       className="inline-block h-2 w-2"
                       style={{ backgroundColor: c.accentHex }}
                     />
-                    <strong style={{ color: "var(--color-ink)" }}>{c.tagCode}</strong>
-                    <span style={{ color: "var(--color-ink-muted)" }}>{c.handle}</span>
+                    {c.username ? (
+                      <>
+                        <Link
+                          href={`/${c.username}`}
+                          className="font-bold no-underline hover:underline"
+                          style={{ color: "var(--color-accent)" }}
+                        >
+                          @{c.username}
+                        </Link>
+                        <span
+                          className="rounded-[2px] px-1.5 py-0.5 text-[9px] font-semibold uppercase"
+                          style={{
+                            backgroundColor: "var(--color-accent-soft)",
+                            color: "var(--color-accent)",
+                          }}
+                        >
+                          MEMBER
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <strong style={{ color: "var(--color-ink)" }}>{c.tagCode}</strong>
+                        <span style={{ color: "var(--color-ink-muted)" }}>{c.handle}</span>
+                      </>
+                    )}
                   </div>
                   <div className="flex items-center gap-3 font-mono text-[11px]">
                     <span style={{ color: "var(--color-ink-muted)" }}>

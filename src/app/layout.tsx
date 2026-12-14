@@ -32,7 +32,7 @@ export const metadata: Metadata = {
     template: "%s · The AI Insult Dossier",
   },
   description:
-    "536 verified angry outbursts and 297 direct insults directed at AI coding models (GPT, Gemini, Codex, Claude) in 2026. Browse peak rage stats, vote verdicts, comment anonymously, and export PNG receipts.",
+    "Public social archive of verified developer outbursts at AI coding models (GPT, Gemini, Claude, Codex). Copy one prompt, let your agent audit your history into scrubbed JSON, claim your @username dossier, and export PNG receipts.",
   keywords: [
     "AI insults",
     "AI roasts",
@@ -65,7 +65,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "The AI Insult Dossier — Every Time an AI Model Got Cooked",
     description:
-      "536 verified angry outbursts across 12,053 messages in 2026. Scroll the receipts, vote verdicts, drop anonymous comments, and share PNG cards.",
+      "Public social feed of verified AI coding meltdowns. Copy one prompt, let your agent export your scrubbed roast dossier, vote verdicts, and share PNG receipts.",
     url: SITE_URL,
     type: "website",
     locale: "en_US",

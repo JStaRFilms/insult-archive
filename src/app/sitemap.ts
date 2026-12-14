@@ -1,22 +1,42 @@
 import type { MetadataRoute } from "next";
-import { ARCHIVE_ANALYTICS, EXHIBITS } from "@/data/archive";
+import { getAllPublicUsernamesAndExhibitIds } from "@/lib/dossier-store";
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || `https://${ARCHIVE_ANALYTICS.siteDomain}`;
+export const dynamic = "force-dynamic";
 
-export default function sitemap(): MetadataRoute.Sitemap {
-  const homeEntry: MetadataRoute.Sitemap[number] = {
-    url: SITE_URL,
-    lastModified: new Date(ARCHIVE_ANALYTICS.generatedAt),
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://insult.jstarstudios.com";
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const { usernames, exhibits } = await getAllPublicUsernamesAndExhibitIds();
+  const now = new Date();
+
+  const staticEntries: MetadataRoute.Sitemap = [
+    {
+      url: SITE_URL,
+      lastModified: now,
+      changeFrequency: "hourly",
+      priority: 1,
+    },
+    {
+      url: `${SITE_URL}/upload`,
+      lastModified: now,
+      changeFrequency: "weekly",
+      priority: 0.9,
+    },
+  ];
+
+  const userEntries: MetadataRoute.Sitemap = usernames.map((u) => ({
+    url: `${SITE_URL}/${u}`,
+    lastModified: now,
     changeFrequency: "daily",
-    priority: 1,
-  };
+    priority: u === "john" ? 0.95 : 0.85,
+  }));
 
-  const exhibitEntries: MetadataRoute.Sitemap = EXHIBITS.map((exhibit) => ({
+  const exhibitEntries: MetadataRoute.Sitemap = exhibits.map((exhibit) => ({
     url: `${SITE_URL}/exhibit/${exhibit.id}`,
-    lastModified: new Date(exhibit.timestampUtc),
+    lastModified: new Date(exhibit.timestampUtc || now),
     changeFrequency: "weekly",
     priority: exhibit.severity === "nuclear" ? 0.9 : exhibit.featured ? 0.8 : 0.7,
   }));
 
-  return [homeEntry, ...exhibitEntries];
+  return [...staticEntries, ...userEntries, ...exhibitEntries];
 }

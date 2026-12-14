@@ -1,10 +1,13 @@
 import React from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ARCHIVE_ANALYTICS, EXHIBITS, getExhibitById } from "@/data/archive";
+import { getCurrentUser } from "@/lib/auth";
+import { getAdjacentExhibitsForUser, getExhibitByIdAny } from "@/lib/dossier-store";
 import { ExhibitDetailClient } from "@/components/ExhibitDetailClient";
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || `https://${ARCHIVE_ANALYTICS.siteDomain}`;
+export const dynamic = "force-dynamic";
+
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://insult.jstarstudios.com";
 
 export async function generateMetadata({
   params,
@@ -12,7 +15,7 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const exhibit = getExhibitById(id);
+  const exhibit = await getExhibitByIdAny(id);
   if (!exhibit) {
     return {
       title: "Exhibit Not Found",
@@ -20,17 +23,19 @@ export async function generateMetadata({
     };
   }
   const exNo = String(exhibit.number).padStart(3, "0");
+  const authorHandle = `@${exhibit.username || "john"}`;
   const shortQuote =
     exhibit.quote.length > 140 ? `${exhibit.quote.slice(0, 137)}…` : exhibit.quote;
   const ogUrl = `/api/share/${exhibit.id}?format=landscape`;
   const canonicalPath = `/exhibit/${exhibit.id}`;
 
   return {
-    title: `Exhibit #${exNo}: ${exhibit.model} Got Cooked`,
+    title: `${authorHandle} Exhibit #${exNo}: ${exhibit.model} Got Cooked`,
     description: `“${shortQuote}” — ${exhibit.whatHappened}`,
     keywords: [
       exhibit.model,
       exhibit.trigger,
+      authorHandle,
       "AI insult",
       "AI roast",
       ...exhibit.terms,
@@ -42,7 +47,7 @@ export async function generateMetadata({
       type: "article",
       url: `${SITE_URL}${canonicalPath}`,
       publishedTime: exhibit.timestampUtc,
-      title: `Exhibit #${exNo} · ${exhibit.model} got cooked`,
+      title: `${authorHandle} · Exhibit #${exNo} (${exhibit.model} got cooked)`,
       description: `“${shortQuote}” — ${exhibit.whatHappened}`,
       images: [
         {
@@ -55,7 +60,7 @@ export async function generateMetadata({
     },
     twitter: {
       card: "summary_large_image",
-      title: `Exhibit #${exNo} · ${exhibit.model} got cooked`,
+      title: `${authorHandle} · Exhibit #${exNo} (${exhibit.model})`,
       description: `“${shortQuote}”`,
       images: [ogUrl],
     },
@@ -68,12 +73,15 @@ export default async function ExhibitPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const idx = EXHIBITS.findIndex((e) => e.id === id);
-  if (idx < 0) notFound();
+  const [exhibit, currentUser] = await Promise.all([
+    getExhibitByIdAny(id),
+    getCurrentUser(),
+  ]);
+  if (!exhibit) notFound();
 
-  const exhibit = EXHIBITS[idx];
-  const prevExhibit = idx > 0 ? EXHIBITS[idx - 1] : null;
-  const nextExhibit = idx < EXHIBITS.length - 1 ? EXHIBITS[idx + 1] : null;
+  const authorUsername = exhibit.username || "john";
+  const { prev, next } = await getAdjacentExhibitsForUser(authorUsername, exhibit.id);
+
   const exNo = String(exhibit.number).padStart(3, "0");
   const exhibitUrl = `${SITE_URL}/exhibit/${exhibit.id}`;
 
@@ -84,7 +92,7 @@ export default async function ExhibitPage({
         "@type": "SocialMediaPosting",
         "@id": exhibitUrl,
         url: exhibitUrl,
-        headline: `Exhibit #${exNo}: ${exhibit.model} got cooked`,
+        headline: `@${authorUsername} Exhibit #${exNo}: ${exhibit.model} got cooked`,
         articleBody: `${exhibit.quote} — Why it happened: ${exhibit.whatHappened}`,
         datePublished: exhibit.timestampUtc,
         image: `${SITE_URL}/api/share/${exhibit.id}?format=landscape`,
@@ -96,8 +104,8 @@ export default async function ExhibitPage({
         keywords: exhibit.terms.join(", "),
         author: {
           "@type": "Person",
-          name: "JStar",
-          url: "https://jstarstudios.com",
+          name: `@${authorUsername}`,
+          url: `${SITE_URL}/${authorUsername}`,
         },
         publisher: {
           "@type": "Organization",
@@ -117,6 +125,12 @@ export default async function ExhibitPage({
           {
             "@type": "ListItem",
             position: 2,
+            name: `@${authorUsername}`,
+            item: `${SITE_URL}/${authorUsername}`,
+          },
+          {
+            "@type": "ListItem",
+            position: 3,
             name: `Exhibit #${exNo} (${exhibit.model})`,
             item: exhibitUrl,
           },
@@ -135,9 +149,10 @@ export default async function ExhibitPage({
       />
       <ExhibitDetailClient
         exhibit={exhibit}
-        domain={ARCHIVE_ANALYTICS.siteDomain}
-        prevExhibit={prevExhibit}
-        nextExhibit={nextExhibit}
+        domain="insult.jstarstudios.com"
+        prevExhibit={prev}
+        nextExhibit={next}
+        currentUser={currentUser}
       />
     </>
   );

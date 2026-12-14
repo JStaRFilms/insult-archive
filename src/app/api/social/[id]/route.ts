@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getExhibitById } from "@/data/archive";
+import { getClientIpHash, getCurrentUserFromRequest } from "@/lib/auth";
+import { DEVICE_STORAGE_KEY } from "@/lib/device-tag";
+import { getExhibitByIdAny } from "@/lib/dossier-store";
+import { checkRateLimit } from "@/lib/rate-limit";
 import {
   addComment,
   getExhibitSocial,
@@ -8,7 +11,6 @@ import {
   toggleCommentUpvote,
   toggleReaction,
 } from "@/lib/social-store";
-import { DEVICE_STORAGE_KEY } from "@/lib/device-tag";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +26,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  if (!getExhibitById(id)) {
+  if (!(await getExhibitByIdAny(id))) {
     return NextResponse.json({ error: "Exhibit not found" }, { status: 404 });
   }
   const deviceId = resolveDeviceId(req);
@@ -37,7 +39,7 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  if (!getExhibitById(id)) {
+  if (!(await getExhibitByIdAny(id))) {
     return NextResponse.json({ error: "Exhibit not found" }, { status: 404 });
   }
 
@@ -61,10 +63,25 @@ export async function POST(
 
   try {
     if (payload.action === "comment") {
+      const ipHash = getClientIpHash(req);
+      const rl = await checkRateLimit({
+        key: `comment:${ipHash}`,
+        maxRequests: 25,
+        windowSeconds: 300,
+      });
+      if (!rl.allowed) {
+        return NextResponse.json(
+          { error: `Slow down — wait ${rl.retryAfterSeconds}s before posting again.` },
+          { status: 429 }
+        );
+      }
+
+      const user = await getCurrentUserFromRequest(req);
       const state = await addComment({
         exhibitId: id,
         deviceId,
         body: String(payload.body || ""),
+        user,
       });
       return NextResponse.json(state);
     }

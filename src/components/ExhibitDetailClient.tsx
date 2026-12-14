@@ -3,22 +3,26 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, Copy, Download, ExternalLink, Loader2, Share2 } from "lucide-react";
-import type { Exhibit } from "@/data/types";
+import type { AuthSessionUser, Exhibit } from "@/data/types";
 import { DeviceIdentity, getOrCreateBrowserDeviceIdentity } from "@/lib/device-tag";
 import { ExhibitSocialPanel } from "./ExhibitSocialPanel";
 import { TopNav } from "./TopNav";
+import { UserAvatar } from "./UserAvatar";
 
 export function ExhibitDetailClient({
   exhibit,
   domain,
   nextExhibit,
   prevExhibit,
+  currentUser,
 }: {
   exhibit: Exhibit;
   domain: string;
   nextExhibit: Exhibit | null;
   prevExhibit: Exhibit | null;
+  currentUser?: AuthSessionUser | null;
 }) {
+  const authorUsername = exhibit.username || "john";
   const [device, setDevice] = useState<DeviceIdentity | null>(null);
   const [format, setFormat] = useState<"landscape" | "story">("landscape");
   const [copied, setCopied] = useState(false);
@@ -86,16 +90,33 @@ export function ExhibitDetailClient({
 
   return (
     <div className="mx-auto max-w-[1220px] px-4 pb-16 pt-2 sm:px-8 sm:pt-4">
-      <TopNav domain={domain} device={device} />
+      <TopNav domain={domain} device={device} currentUser={currentUser} />
 
       <div className="flex flex-wrap items-center justify-between gap-2 py-5 font-mono text-xs">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 uppercase tracking-[0.06em] no-underline transition-colors hover:text-[var(--color-accent)]"
-          style={{ color: "var(--color-ink-muted)" }}
-        >
-          <ArrowLeft className="h-3.5 w-3.5" /> Back to Feed
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 uppercase tracking-[0.06em] no-underline transition-colors hover:text-[var(--color-accent)]"
+            style={{ color: "var(--color-ink-muted)" }}
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Global Feed
+          </Link>
+          <span style={{ color: "var(--color-border-strong)" }}>/</span>
+          <Link
+            href={`/${authorUsername}`}
+            className="inline-flex items-center gap-1.5 font-semibold no-underline hover:underline"
+            style={{ color: "var(--color-accent)" }}
+          >
+            <UserAvatar
+              username={authorUsername}
+              displayName={exhibit.authorDisplayName}
+              avatarUrl={exhibit.authorAvatarUrl}
+              accentHex={exhibit.authorAccentHex}
+              size="xs"
+            />
+            <span>@{authorUsername}</span>
+          </Link>
+        </div>
 
         <div className="flex items-center gap-3">
           {prevExhibit && (
@@ -190,7 +211,7 @@ export function ExhibitDetailClient({
             </div>
           </article>
 
-          <ExhibitSocialPanel exhibitId={exhibit.id} device={device} />
+          <ExhibitSocialPanel exhibitId={exhibit.id} device={device} currentUser={currentUser} />
         </div>
 
         {/* Right: Shareable PNG Receipt Studio */}

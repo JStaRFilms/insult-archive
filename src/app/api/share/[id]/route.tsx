@@ -1,13 +1,15 @@
 import { ImageResponse } from "next/og";
 import { NextRequest } from "next/server";
-import { ARCHIVE_ANALYTICS, getExhibitById } from "@/data/archive";
+import { ARCHIVE_ANALYTICS } from "@/data/archive";
+import { getExhibitByIdAny } from "@/lib/dossier-store";
 
-export const runtime = "edge";
+export const dynamic = "force-dynamic";
 
 function friendlyComputer(c: string): string {
   if (c === "JOHNSAX") return "WINDOWS DESKTOP";
   if (c === "vmi3718003") return "CLOUD PC";
-  return "MSI LAPTOP";
+  if (c === "MSI") return "MSI LAPTOP";
+  return (c || "WORKSTATION").toUpperCase();
 }
 
 function severityLabel(sev: string): string {
@@ -37,12 +39,13 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const exhibit = getExhibitById(id);
+  const exhibit = await getExhibitByIdAny(id);
 
   if (!exhibit) {
     return new Response("Exhibit not found", { status: 404 });
   }
 
+  const authorUsername = exhibit.username || "john";
   const format = req.nextUrl.searchParams.get("format") === "story" ? "story" : "landscape";
   const download = req.nextUrl.searchParams.get("download") === "1";
 
@@ -81,7 +84,6 @@ export async function GET(
           color: "#1C1715",
         }}
       >
-        {/* Inner Archival Press-Pass Border */}
         <div
           style={{
             width: "100%",
@@ -122,7 +124,7 @@ export async function GET(
                     letterSpacing: "2px",
                   }}
                 >
-                  {`EXHIBIT #${exhibitNo}`}
+                  {`@${authorUsername.toUpperCase()} · #${exhibitNo}`}
                 </div>
                 <div
                   style={{
@@ -233,7 +235,7 @@ export async function GET(
                   letterSpacing: "0.8px",
                 }}
               >
-                VOTE ON THE VERDICT &amp; DROP ANONYMOUS COMMENTS AT THE LINK
+                {`MORE AT ${ARCHIVE_ANALYTICS.siteDomain.toUpperCase()}/${authorUsername.toUpperCase()} · DROP YOUR OWN DOSSIER`}
               </div>
             </div>
 
@@ -272,7 +274,7 @@ export async function GET(
   if (download) {
     headers.set(
       "Content-Disposition",
-      `attachment; filename="insult-exhibit-${exhibitNo}-${format}.png"`
+      `attachment; filename="insult-${authorUsername}-${exhibitNo}-${format}.png"`
     );
   }
   return new Response(image.body, { status: image.status, headers });

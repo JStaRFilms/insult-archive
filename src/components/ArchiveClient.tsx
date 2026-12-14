@@ -3,11 +3,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  ArrowLeft,
   BarChart3,
   ChevronDown,
   ChevronUp,
   Flame,
   MessageSquare,
+  Plus,
   Search,
   Share2,
   Shuffle,
@@ -15,7 +17,7 @@ import {
   Trophy,
   X,
 } from "lucide-react";
-import type { ArchiveAnalytics, Exhibit, Severity } from "@/data/types";
+import type { ArchiveAnalytics, AuthSessionUser, Exhibit, PublicUser, Severity } from "@/data/types";
 import {
   DeviceIdentity,
   getOrCreateBrowserDeviceIdentity,
@@ -26,11 +28,14 @@ import { ExhibitSocialPanel } from "./ExhibitSocialPanel";
 import { ShareModal } from "./ShareModal";
 import { TelemetrySection } from "./TelemetrySection";
 import { TopNav } from "./TopNav";
+import { UserAvatar } from "./UserAvatar";
+import { AvatarUploader } from "./AvatarUploader";
 
 function friendlyComputer(c: Exhibit["computer"]): string {
   if (c === "JOHNSAX") return "Windows PC";
   if (c === "vmi3718003") return "Cloud PC";
-  return "MSI Laptop";
+  if (c === "MSI") return "MSI Laptop";
+  return c || "Workstation";
 }
 
 function severityMeta(sev: Severity): { label: string; solid?: boolean; accent?: boolean; amber?: boolean } {
@@ -45,12 +50,28 @@ export function ArchiveClient({
   analytics,
   initialSummaries,
   persistenceMode: _persistenceMode,
+  profile,
+  currentUser,
 }: {
   exhibits: Exhibit[];
   analytics: ArchiveAnalytics;
   initialSummaries: Record<string, ExhibitSocialSummary>;
   persistenceMode?: "neon-postgres" | "local-file" | "memory";
+  profile?: PublicUser;
+  currentUser?: AuthSessionUser | null;
 }) {
+  const isOwner = Boolean(currentUser && profile && currentUser.username === profile.username);
+  const profileUsername = profile?.username || "john";
+  const profileDisplayName = profile?.displayName || "JStar";
+  const [liveAvatarUrl, setLiveAvatarUrl] = useState<string | null>(
+    profile ? profile.avatarUrl : "/jstar-duotone.jpg"
+  );
+  const profileAvatar = liveAvatarUrl;
+  const profileAccent = profile?.accentHex || "#C22B24";
+  const profileBio =
+    profile?.bio ||
+    "Every time I completely lost my patience and cooked an AI model. Scroll the receipts, vote if it was deserved, drop comments, and export shareable PNG cards.";
+  const profileInitials = profileDisplayName.slice(0, 2).toUpperCase();
   const [device, setDevice] = useState<DeviceIdentity | null>(null);
   const [activeView, setActiveView] = useState<"feed" | "stats" | "shame">("feed");
   const [summaries, setSummaries] = useState<Record<string, ExhibitSocialSummary>>(initialSummaries);
@@ -273,9 +294,43 @@ export function ArchiveClient({
       <TopNav
         domain={analytics.siteDomain}
         device={device}
+        currentUser={currentUser}
         onRandomRoast={openRandomRoast}
         onNavigateSection={switchView}
       />
+
+      {/* Breadcrumb back to Global Social Feed */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 font-mono text-[11px]">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 uppercase tracking-[0.06em] no-underline hover:text-[var(--color-accent)]"
+          style={{ color: "var(--color-ink-muted)" }}
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>Global Feed</span>
+        </Link>
+        {isOwner && (
+          <div className="flex flex-wrap items-center gap-2">
+            <AvatarUploader
+              hasAvatar={Boolean(profileAvatar)}
+              compact
+              onUploaded={(url) => setLiveAvatarUrl(url)}
+            />
+            <Link
+              href="/upload"
+              className="inline-flex items-center gap-1 rounded-[2px] px-2.5 py-1 text-[10px] font-semibold uppercase no-underline"
+              style={{
+                backgroundColor: "var(--color-accent-soft)",
+                border: "1px solid var(--color-accent)",
+                color: "var(--color-accent)",
+              }}
+            >
+              <Plus className="h-3 w-3" />
+              <span>Update My JSON</span>
+            </Link>
+          </div>
+        )}
+      </div>
 
       {/* ================================================================
           MOBILE APP PROFILE STRIP (< 640px): Compact so Exhibit #001 starts
@@ -289,19 +344,15 @@ export function ArchiveClient({
         }}
       >
         <div className="flex items-center gap-3.5">
-          {/* Red & Bone Duotone Portrait with 536 count framed cleanly around it */}
+          {/* Profile Avatar / Duotone Portrait with hits count framed cleanly around it */}
           <div className="relative shrink-0">
-            <div
-              className="h-[82px] w-[82px] overflow-hidden rounded-[4px]"
-              style={{ border: "1.5px solid var(--color-accent)" }}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/jstar-duotone.jpg"
-                alt="JStar — The AI Insult Dossier"
-                className="h-full w-full object-cover object-top"
-              />
-            </div>
+            <UserAvatar
+              username={profileUsername}
+              displayName={profileDisplayName}
+              avatarUrl={profileAvatar}
+              accentHex={profileAccent}
+              size="lg"
+            />
             <div
               className="absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-[2px] px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none tracking-[0.06em]"
               style={{
@@ -320,14 +371,20 @@ export function ArchiveClient({
                 className="truncate font-display text-[19px] font-bold leading-tight tracking-[-0.02em]"
                 style={{ color: "var(--color-ink)" }}
               >
-                The AI Insult Dossier
+                @{profileUsername}
               </h1>
+              <span
+                className="truncate font-mono text-[10px] uppercase"
+                style={{ color: "var(--color-ink-muted)" }}
+              >
+                · {profileDisplayName}
+              </span>
             </div>
             <p
-              className="mt-1 text-[12px] leading-snug"
+              className="mt-1 line-clamp-2 text-[12px] leading-snug"
               style={{ color: "var(--color-ink-muted)" }}
             >
-              Every time I snapped at an AI in 2026. Vote verdicts, comment anon, share PNGs.
+              {profileBio}
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[10px] uppercase">
               <span>
@@ -419,18 +476,34 @@ export function ArchiveClient({
             >
               {/* Top Dossier Frame Strip */}
               <div className="flex items-center justify-between px-2.5 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em]">
-                <span>SUBJECT · JSTAR</span>
-                <span className="opacity-85">№ 2026</span>
+                <span className="truncate">SUBJECT · @{profileUsername}</span>
+                <span className="opacity-85">DOSSIER</span>
               </div>
 
-              {/* Duotone Portrait */}
-              <div className="relative aspect-square w-full overflow-hidden bg-[#2E0B0A]">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/jstar-duotone.jpg"
-                  alt="JStar — Red and Bone Duotone Dossier Portrait"
-                  className="h-full w-full object-cover object-top"
-                />
+              {/* Duotone Portrait or Monogram Plate */}
+              <div
+                className="relative flex aspect-square w-full items-center justify-center overflow-hidden"
+                style={{ backgroundColor: profileAvatar ? "#2E0B0A" : "#1C1715" }}
+              >
+                {profileAvatar ? (
+                  <>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={profileAvatar}
+                      alt={`@${profileUsername} — Dossier Portrait`}
+                      className="h-full w-full object-cover object-top"
+                    />
+                  </>
+                ) : (
+                  <div className="flex flex-col items-center justify-center gap-1 text-[#F5F0E8]">
+                    <span className="font-display text-[72px] font-bold leading-none tracking-[-0.04em]">
+                      {profileInitials}
+                    </span>
+                    <span className="font-mono text-[11px] uppercase tracking-[0.14em] opacity-75">
+                      @{profileUsername}
+                    </span>
+                  </div>
+                )}
                 {/* Crisp subtle corner registration ticks */}
                 <span className="pointer-events-none absolute left-2 top-2 h-2.5 w-2.5 border-l border-t border-[#F5F0E8]/75" />
                 <span className="pointer-events-none absolute right-2 top-2 h-2.5 w-2.5 border-r border-t border-[#F5F0E8]/75" />
@@ -457,18 +530,16 @@ export function ArchiveClient({
             <div className="flex flex-col justify-between gap-4">
               <div>
                 <h1
-                  className="font-display text-[44px] font-bold leading-[1.02] tracking-[-0.03em]"
+                  className="font-display text-[42px] font-bold leading-[1.02] tracking-[-0.03em]"
                   style={{ color: "var(--color-accent)" }}
                 >
-                  The AI Insult Dossier.
+                  @{profileUsername}&apos;s Dossier.
                 </h1>
                 <p
                   className="mt-2.5 font-mono text-[13px] leading-relaxed"
                   style={{ color: "var(--color-ink)" }}
                 >
-                  Every time I completely lost my patience and cooked an AI model in 2026. Scroll
-                  the receipts, vote if it was deserved, drop anonymous comments with your device
-                  tag, and export shareable PNG cards.
+                  {profileBio}
                 </p>
               </div>
 
@@ -972,17 +1043,17 @@ export function ArchiveClient({
                         {/* Social Post Header */}
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex min-w-0 items-center gap-2.5">
-                            {/* Small Duotone Avatar on mobile social posts */}
+                            {/* Small Avatar on mobile social posts */}
                             <Link
                               href={`/exhibit/${exhibit.id}`}
-                              className="h-8 w-8 shrink-0 overflow-hidden rounded-full sm:hidden"
-                              style={{ border: "1.5px solid var(--color-accent)" }}
+                              className="shrink-0 sm:hidden"
                             >
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img
-                                src="/jstar-duotone.jpg"
-                                alt="JStar"
-                                className="h-full w-full object-cover object-top"
+                              <UserAvatar
+                                username={profileUsername}
+                                displayName={profileDisplayName}
+                                avatarUrl={profileAvatar}
+                                accentHex={profileAccent}
+                                size="sm"
                               />
                             </Link>
                             <div className="min-w-0">
@@ -1166,6 +1237,7 @@ export function ArchiveClient({
                             <ExhibitSocialPanel
                               exhibitId={exhibit.id}
                               device={device}
+                              currentUser={currentUser}
                               compact
                               onSummaryChange={handleSummaryChange}
                             />

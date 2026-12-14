@@ -1,22 +1,29 @@
 export type Severity = "nuclear" | "direct_insult" | "roast" | "scolding";
 
-export type TriggerCategory =
-  | "UI Slop & Dev Jargon"
-  | "Autonomy & Hand-Holding"
-  | "Shortcuts & Broken Promises"
-  | "Ugly/Over-Engineered Visuals"
-  | "Wrong Branch / Wasted Compute / Overwriting"
-  | "Slow / Stalled / Confusing";
+export const TRIGGER_CATEGORIES = [
+  "UI Slop & Dev Jargon",
+  "Autonomy & Hand-Holding",
+  "Shortcuts & Broken Promises",
+  "Ugly/Over-Engineered Visuals",
+  "Wrong Branch / Wasted Compute / Overwriting",
+  "Slow / Stalled / Confusing",
+] as const;
+
+export type TriggerCategory = (typeof TRIGGER_CATEGORIES)[number];
 
 export interface Exhibit {
   id: string;
-  number: number; // 1..N display index
-  computer: "JOHNSAX" | "vmi3718003" | "MSI";
-  source: string; // e.g. "T3 Code", "Pi CLI", "Codex", "Antigravity", "Gemini CLI", "OpenCode"
+  number: number; // 1..N display index within the user's dossier
+  username?: string; // e.g. "john"
+  authorDisplayName?: string; // e.g. "JStar"
+  authorAvatarUrl?: string | null;
+  authorAccentHex?: string;
+  computer: string;
+  source: string; // e.g. "T3 Code", "Cursor", "Claude Code", "Codex", "ChatGPT"
   creationSource: "web" | "desktop" | "mobile" | "cli" | "unknown";
   timestampUtc: string;
   dateLabel: string; // e.g. "11 DEC 2026"
-  timeWatLabel: string; // e.g. "15:36 WAT"
+  timeWatLabel: string; // e.g. "15:36 WAT" or local time label
   hourWat: number; // 0..23
   model: string;
   provider: string;
@@ -40,7 +47,7 @@ export interface ModelStat {
 }
 
 export interface ComputerStat {
-  computer: "JOHNSAX" | "vmi3718003" | "MSI" | "MacBook Air (2)";
+  computer: string;
   os: string;
   status: "scanned" | "partial" | "unreachable";
   angryCount: number;
@@ -71,6 +78,7 @@ export interface TermStat {
 export interface ArchiveAnalytics {
   siteDomain: string;
   generatedAt: string;
+  timezoneLabel?: string;
   dateRange: { first: string; last: string };
   totals: {
     totalHumanMessages: number;
@@ -91,4 +99,29 @@ export interface ArchiveAnalytics {
   inputStyle: { typed: number; voice: number };
   byTrigger: TriggerStat[];
   topTerms: TermStat[];
+}
+
+export interface PublicUser {
+  id: string;
+  username: string;
+  displayName: string;
+  bio: string;
+  avatarUrl: string | null;
+  accentHex: string;
+  createdAt: string;
+  hasDossier: boolean;
+  exhibitCount: number;
+  totalAngryEvents: number;
+  directInsultCount: number;
+  nuclearCount: number;
+  topModel: string | null;
+}
+
+export interface AuthSessionUser {
+  id: string;
+  username: string;
+  displayName: string;
+  bio: string;
+  avatarUrl: string | null;
+  accentHex: string;
 }

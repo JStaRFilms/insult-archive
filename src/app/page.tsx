@@ -1,14 +1,19 @@
 import React from "react";
-import { ARCHIVE_ANALYTICS, EXHIBITS } from "@/data/archive";
+import { getCurrentUser } from "@/lib/auth";
+import { getGlobalFeedData } from "@/lib/dossier-store";
 import { getAllSummaries } from "@/lib/social-store";
-import { ArchiveClient } from "@/components/ArchiveClient";
+import { GlobalFeedClient } from "@/components/GlobalFeedClient";
 
 export const dynamic = "force-dynamic";
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || `https://${ARCHIVE_ANALYTICS.siteDomain}`;
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://insult.jstarstudios.com";
 
 export default async function HomePage() {
-  const { mode, summaries } = await getAllSummaries();
+  const [feedData, socialData, currentUser] = await Promise.all([
+    getGlobalFeedData(),
+    getAllSummaries(),
+    getCurrentUser(),
+  ]);
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -19,7 +24,7 @@ export default async function HomePage() {
         url: SITE_URL,
         name: "The AI Insult Dossier",
         description:
-          "Public archive of verified angry outbursts directed at AI models in 2026 with anonymous comments, verdict votes, and shareable PNG cards.",
+          "Public social archive of verified developer outbursts at AI coding models. Copy one prompt, let your agent audit your history, and drop your dossier.",
         publisher: {
           "@type": "Organization",
           name: "JStar Studios",
@@ -30,17 +35,16 @@ export default async function HomePage() {
         "@type": "CollectionPage",
         "@id": `${SITE_URL}/#collection`,
         url: SITE_URL,
-        name: "The AI Insult Dossier — 90 Published AI Roast Exhibits",
+        name: `The AI Insult Dossier — ${feedData.platformTotals.exhibitsCount} Published AI Roasts`,
         isPartOf: { "@id": `${SITE_URL}/#website` },
-        dateModified: ARCHIVE_ANALYTICS.generatedAt,
         mainEntity: {
           "@type": "ItemList",
-          numberOfItems: EXHIBITS.length,
-          itemListElement: EXHIBITS.slice(0, 15).map((ex, i) => ({
+          numberOfItems: feedData.exhibits.length,
+          itemListElement: feedData.exhibits.slice(0, 15).map((ex, i) => ({
             "@type": "ListItem",
             position: i + 1,
             url: `${SITE_URL}/exhibit/${ex.id}`,
-            name: `Exhibit #${String(ex.number).padStart(3, "0")} — ${ex.model}: “${ex.quote.slice(0, 90)}”`,
+            name: `@${ex.username || "john"} vs ${ex.model}: “${ex.quote.slice(0, 90)}”`,
           })),
         },
       },
@@ -55,11 +59,13 @@ export default async function HomePage() {
           __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
         }}
       />
-      <ArchiveClient
-        exhibits={EXHIBITS}
-        analytics={ARCHIVE_ANALYTICS}
-        initialSummaries={summaries}
-        persistenceMode={mode}
+      <GlobalFeedClient
+        exhibits={feedData.exhibits}
+        dossiers={feedData.dossiers}
+        modelLeaderboard={feedData.modelLeaderboard}
+        platformTotals={feedData.platformTotals}
+        initialSummaries={socialData.summaries}
+        currentUser={currentUser}
       />
     </>
   );
