@@ -82,28 +82,46 @@ export function ArchiveClient({
     }
   }, []);
 
-  // Refresh live counts on mount so back-navigation shows latest votes/comments
+  // Refresh live counts + this device's active single-choice verdicts once device tag is ready
   useEffect(() => {
     let active = true;
-    fetch("/api/social/summary", { cache: "no-store" })
+    fetch("/api/social/summary", {
+      headers: device ? { "x-device-id": device.deviceId } : {},
+      cache: "no-store",
+    })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (active && data?.summaries) {
+        if (!active || !data) return;
+        if (data.summaries) {
           setSummaries(data.summaries);
+        }
+        if (data.myReactionsByExhibit) {
+          setMyReactionsMap(data.myReactionsByExhibit);
         }
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, []);
+  }, [device]);
 
   const handleSummaryChange = useCallback(
-    (exhibitId: string, reactions: Record<ReactionKey, number>, commentCount: number) => {
+    (
+      exhibitId: string,
+      reactions: Record<ReactionKey, number>,
+      commentCount: number,
+      myReactions?: ReactionKey[]
+    ) => {
       setSummaries((prev) => ({
         ...prev,
         [exhibitId]: { reactions, commentCount },
       }));
+      if (myReactions) {
+        setMyReactionsMap((prev) => ({
+          ...prev,
+          [exhibitId]: myReactions,
+        }));
+      }
     },
     []
   );

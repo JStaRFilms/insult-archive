@@ -34,7 +34,8 @@ export function ExhibitSocialPanel({
   onSummaryChange?: (
     exhibitId: string,
     reactions: Record<ReactionKey, number>,
-    commentCount: number
+    commentCount: number,
+    myReactions?: ReactionKey[]
   ) => void;
 }) {
   const [state, setState] = useState<ExhibitSocialState | null>(null);
@@ -52,7 +53,7 @@ export function ExhibitSocialPanel({
       if (res.ok) {
         const data = (await res.json()) as ExhibitSocialState;
         setState(data);
-        onSummaryChange?.(exhibitId, data.reactions, data.comments.length);
+        onSummaryChange?.(exhibitId, data.reactions, data.comments.length, data.myReactions);
       }
     } finally {
       setLoading(false);
@@ -80,7 +81,7 @@ export function ExhibitSocialPanel({
       return;
     }
     setState(data as ExhibitSocialState);
-    onSummaryChange?.(exhibitId, data.reactions, data.comments.length);
+    onSummaryChange?.(exhibitId, data.reactions, data.comments.length, data.myReactions);
   }
 
   async function handleCommentSubmit(e: React.FormEvent) {

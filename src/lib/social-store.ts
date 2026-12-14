@@ -141,20 +141,26 @@ function emptyReactions(): Record<ReactionKey, number> {
   return { deserved: 0, cooked: 0, models_fault: 0, too_harsh: 0 };
 }
 
-export async function getAllSummaries(): Promise<{
+export async function getAllSummaries(deviceId?: string | null): Promise<{
   mode: "neon-postgres" | "local-file" | "memory";
   summaries: Record<string, ExhibitSocialSummary>;
+  myReactionsByExhibit: Record<string, ReactionKey[]>;
   totalComments: number;
   totalVotes: number;
 }> {
+  const devHash = deviceId ? hashDeviceId(deviceId) : null;
   const sql = await getSql();
   if (sql) {
-    const [commentRows, reactionRows] = await Promise.all([
+    const [commentRows, reactionRows, myRows] = await Promise.all([
       sql`SELECT exhibit_id, COUNT(*)::int AS cnt FROM exhibit_comments GROUP BY exhibit_id`,
       sql`SELECT exhibit_id, reaction, COUNT(*)::int AS cnt FROM exhibit_reactions GROUP BY exhibit_id, reaction`,
+      devHash
+        ? sql`SELECT exhibit_id, reaction FROM exhibit_reactions WHERE device_hash = ${devHash}`
+        : Promise.resolve([]),
     ]);
 
     const summaries: Record<string, ExhibitSocialSummary> = {};
+    const myReactionsByExhibit: Record<string, ReactionKey[]> = {};
     let totalComments = 0;
     let totalVotes = 0;
 
@@ -176,11 +182,20 @@ export async function getAllSummaries(): Promise<{
       summaries[id].reactions[key] = cnt;
     }
 
-    return { mode: "neon-postgres", summaries, totalComments, totalVotes };
+    for (const row of myRows) {
+      const id = String(row.exhibit_id);
+      const key = String(row.reaction) as ReactionKey;
+      if (!REACTION_KEYS.includes(key)) continue;
+      myReactionsByExhibit[id] = myReactionsByExhibit[id] || [];
+      myReactionsByExhibit[id].push(key);
+    }
+
+    return { mode: "neon-postgres", summaries, myReactionsByExhibit, totalComments, totalVotes };
   }
 
   const store = await readLocalStore();
   const summaries: Record<string, ExhibitSocialSummary> = {};
+  const myReactionsByExhibit: Record<string, ReactionKey[]> = {};
   let totalComments = 0;
   let totalVotes = 0;
 
@@ -190,15 +205,20 @@ export async function getAllSummaries(): Promise<{
     const rObj = store.reactions[id] || ({} as Record<ReactionKey, string[]>);
     const counts = emptyReactions();
     for (const k of REACTION_KEYS) {
-      const len = Array.isArray(rObj[k]) ? rObj[k].length : 0;
+      const arr = Array.isArray(rObj[k]) ? rObj[k] : [];
+      const len = arr.length;
       counts[k] = len;
       totalVotes += len;
+      if (devHash && arr.includes(devHash)) {
+        myReactionsByExhibit[id] = myReactionsByExhibit[id] || [];
+        myReactionsByExhibit[id].push(k);
+      }
     }
     totalComments += cList.length;
     summaries[id] = { reactions: counts, commentCount: cList.length };
   }
 
-  return { mode: getPersistenceMode(), summaries, totalComments, totalVotes };
+  return { mode: getPersistenceMode(), summaries, myReactionsByExhibit, totalComments, totalVotes };
 }
 
 export async function getExhibitSocial(
@@ -237,7 +257,7 @@ export async function getExhibitSocial(
         LEFT JOIN comment_upvotes u ON u.comment_id = c.id
         WHERE c.exhibit_id = ${exhibitId}
         GROUP BY c.id
-        ORDER BY c.created_at DESC
+        ORDER BY upvotes DESC, c.created_at DESC
         LIMIT 200
       `,
     ]);
@@ -279,17 +299,19 @@ export async function getExhibitSocial(
   }
 
   const rawComments = store.comments[exhibitId] || [];
-  const comments = rawComments.map((c) => ({
-    id: c.id,
-    exhibitId: c.exhibitId,
-    tagCode: c.tagCode,
-    handle: c.handle,
-    accentHex: c.accentHex,
-    body: c.body,
-    createdAt: c.createdAt,
-    upvotes: c.upvotes,
-    upvotedByMe: Boolean(devHash && c.upvoterHashes?.includes(devHash)),
-  }));
+  const comments = [...rawComments]
+    .sort((a, b) => b.upvotes - a.upvotes || b.createdAt.localeCompare(a.createdAt))
+    .map((c) => ({
+      id: c.id,
+      exhibitId: c.exhibitId,
+      tagCode: c.tagCode,
+      handle: c.handle,
+      accentHex: c.accentHex,
+      body: c.body,
+      createdAt: c.createdAt,
+      upvotes: c.upvotes,
+      upvotedByMe: Boolean(devHash && c.upvoterHashes?.includes(devHash)),
+    }));
 
   return { mode: getPersistenceMode(), reactions, myReactions, comments };
 }
@@ -349,14 +371,14 @@ export async function toggleReaction(params: {
         AND device_hash = ${devHash}
       LIMIT 1
     `;
-    if (existing.length > 0) {
-      await sql`
-        DELETE FROM exhibit_reactions
-        WHERE exhibit_id = ${params.exhibitId}
-          AND reaction = ${params.reaction}
-          AND device_hash = ${devHash}
-      `;
-    } else {
+    // Enforce single active verdict per device per exhibit:
+    // clear any prior vote(s) from this device on this exhibit first.
+    await sql`
+      DELETE FROM exhibit_reactions
+      WHERE exhibit_id = ${params.exhibitId}
+        AND device_hash = ${devHash}
+    `;
+    if (existing.length === 0) {
       await sql`
         INSERT INTO exhibit_reactions (exhibit_id, reaction, device_hash)
         VALUES (${params.exhibitId}, ${params.reaction}, ${devHash})
@@ -375,11 +397,16 @@ export async function toggleReaction(params: {
       too_harsh: [],
     };
   }
-  const arr = store.reactions[params.exhibitId][params.reaction] || [];
-  const idx = arr.indexOf(devHash);
-  if (idx >= 0) arr.splice(idx, 1);
-  else arr.push(devHash);
-  store.reactions[params.exhibitId][params.reaction] = arr;
+  const currentArr = store.reactions[params.exhibitId][params.reaction] || [];
+  const wasSelected = currentArr.includes(devHash);
+  // Remove device vote from all verdicts on this exhibit (mutual exclusion)
+  for (const k of REACTION_KEYS) {
+    const arr = store.reactions[params.exhibitId][k] || [];
+    store.reactions[params.exhibitId][k] = arr.filter((h) => h !== devHash);
+  }
+  if (!wasSelected) {
+    store.reactions[params.exhibitId][params.reaction].push(devHash);
+  }
   await writeLocalStore(store);
   return getExhibitSocial(params.exhibitId, params.deviceId);
 }
