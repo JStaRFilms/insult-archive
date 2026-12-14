@@ -275,11 +275,17 @@ export function ArchiveClient({
       ? "12 PM"
       : `${peakHour - 12} PM`;
   const topModel = analytics.byModel[0];
-  const totalLiveComments = Object.values(summaries).reduce((s, x) => s + x.commentCount, 0);
-  const totalLiveVotes = Object.values(summaries).reduce(
-    (s, x) => s + Object.values(x.reactions).reduce((a, b) => a + b, 0),
-    0
-  );
+  const { totalLiveComments, totalLiveVotes } = useMemo(() => {
+    let comments = 0;
+    let votes = 0;
+    for (const ex of exhibits) {
+      const s = summaries[ex.id];
+      if (!s) continue;
+      comments += s.commentCount;
+      votes += Object.values(s.reactions).reduce((a, b) => a + b, 0);
+    }
+    return { totalLiveComments: comments, totalLiveVotes: votes };
+  }, [exhibits, summaries]);
 
   return (
     <div className="relative mx-auto max-w-[1320px] px-4 pb-24 sm:px-8 sm:pb-16 sm:pt-4">

@@ -145,11 +145,16 @@ export default async function UserDossierPage({
     );
   }
 
+  const userExhibitIds = new Set(bundle.exhibits.map((e) => e.id));
+  const userSummaries = Object.fromEntries(
+    Object.entries(socialData.summaries).filter(([exId]) => userExhibitIds.has(exId))
+  );
+
   return (
     <ArchiveClient
       exhibits={bundle.exhibits}
       analytics={bundle.analytics}
-      initialSummaries={socialData.summaries}
+      initialSummaries={userSummaries}
       persistenceMode={socialData.mode}
       profile={bundle.user}
       currentUser={currentUser}
