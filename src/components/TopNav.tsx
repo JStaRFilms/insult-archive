@@ -79,7 +79,7 @@ export function TopNav({
 
   return (
     <header
-      className="sticky top-0 z-30 -mx-4 flex h-[54px] items-center justify-between gap-2 px-4 backdrop-blur-md sm:static sm:mx-0 sm:h-auto sm:flex-wrap sm:gap-3 sm:bg-transparent sm:px-0 sm:py-4 sm:backdrop-blur-none"
+      className="sticky top-0 z-30 -mx-4 flex h-[54px] items-center justify-between gap-2 px-4 backdrop-blur-md sm:static sm:mx-0 sm:h-auto sm:min-h-[68px] sm:flex-wrap sm:gap-3 sm:bg-transparent sm:px-0 sm:py-4 sm:backdrop-blur-none"
       style={{
         backgroundColor: "color-mix(in srgb, var(--color-ground) 90%, transparent)",
         borderBottom: "1px solid var(--color-accent)",

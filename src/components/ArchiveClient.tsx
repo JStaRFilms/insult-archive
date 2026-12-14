@@ -282,7 +282,7 @@ export function ArchiveClient({
   );
 
   return (
-    <div className="relative mx-auto max-w-[1360px] px-4 pb-24 sm:px-8 sm:pb-16 sm:pt-4">
+    <div className="relative mx-auto max-w-[1320px] px-4 pb-24 sm:px-8 sm:pb-16 sm:pt-4">
       {/* Archival Corner Crop Marks (Desktop) */}
       <span
         className="crop-corner hidden sm:block"

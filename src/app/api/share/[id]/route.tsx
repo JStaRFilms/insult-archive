@@ -34,6 +34,60 @@ function makeBars(seed: string, count: number): number[] {
   return out;
 }
 
+function trimAtWord(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  const slice = text.slice(0, maxChars - 1);
+  const lastSpace = slice.lastIndexOf(" ");
+  const cut = lastSpace > maxChars * 0.65 ? slice.slice(0, lastSpace) : slice;
+  return `${cut.trimEnd()}…`;
+}
+
+/**
+ * Conservatively estimates wrapped line count in Satori for Noto Sans / sans-serif
+ * (respecting explicit newlines so multi-line prompts get accurate height).
+ */
+function estimateWrappedLines(text: string, maxWidthPx: number, fontSizePx: number, isBold: boolean): number {
+  const avgCharPx = fontSizePx * (isBold ? 0.56 : 0.52);
+  const charsPerLine = Math.max(12, Math.floor(maxWidthPx / avgCharPx));
+  const paragraphs = text.split(/\r?\n/);
+  let totalLines = 0;
+
+  for (const para of paragraphs) {
+    const trimmed = para.trim();
+    if (!trimmed) {
+      totalLines += 1;
+      continue;
+    }
+    const words = trimmed.split(/\s+/);
+    let currentLen = 0;
+    let lines = 1;
+    for (const word of words) {
+      const wLen = word.length;
+      if (currentLen === 0) {
+        if (wLen > charsPerLine) {
+          lines += Math.floor((wLen - 1) / charsPerLine);
+          currentLen = wLen % charsPerLine || charsPerLine;
+        } else {
+          currentLen = wLen;
+        }
+      } else if (currentLen + 1 + wLen <= charsPerLine) {
+        currentLen += 1 + wLen;
+      } else {
+        lines += 1;
+        if (wLen > charsPerLine) {
+          lines += Math.floor((wLen - 1) / charsPerLine);
+          currentLen = wLen % charsPerLine || charsPerLine;
+        } else {
+          currentLen = wLen;
+        }
+      }
+    }
+    totalLines += lines;
+  }
+
+  return Math.max(1, totalLines);
+}
+
 export async function GET(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
@@ -47,23 +101,77 @@ export async function GET(
 
   const authorUsername = exhibit.username || "john";
   const format = req.nextUrl.searchParams.get("format") === "story" ? "story" : "landscape";
+  const isStory = format === "story";
+  const isOgFixed = req.nextUrl.searchParams.get("og") === "1";
   const download = req.nextUrl.searchParams.get("download") === "1";
 
-  const width = format === "story" ? 1080 : 1200;
-  const height = format === "story" ? 1350 : 630;
-  const isStory = format === "story";
+  const width = isStory ? 1080 : 1200;
+  const minHeight = isStory ? 1350 : 630;
+  const maxHeight = isStory ? 2600 : 2200;
 
-  const displayQuote =
-    exhibit.quote.length > (isStory ? 340 : 255)
-      ? `${exhibit.quote.slice(0, isStory ? 337 : 252).trimEnd()}…`
-      : exhibit.quote;
+  // Keep full verbatim prompts on share/download cards (up to 1600 chars).
+  // Only compact for strict 1200x630 Open Graph link-preview embeds (?og=1).
+  const maxQuoteChars = isOgFixed ? 340 : 1600;
+  const displayQuote = trimAtWord(exhibit.quote.trim(), maxQuoteChars);
 
-  const quoteFontSize =
-    displayQuote.length > 210
-      ? isStory ? 40 : 32
-      : displayQuote.length > 130
-      ? isStory ? 48 : 38
-      : isStory ? 58 : 46;
+  const quoteFontSize = isOgFixed
+    ? displayQuote.length > 260
+      ? 28
+      : displayQuote.length > 180
+      ? 33
+      : displayQuote.length > 110
+      ? 39
+      : 46
+    : isStory
+    ? displayQuote.length > 700
+      ? 32
+      : displayQuote.length > 420
+      ? 36
+      : displayQuote.length > 220
+      ? 42
+      : 52
+    : displayQuote.length > 700
+    ? 28
+    : displayQuote.length > 420
+    ? 32
+    : displayQuote.length > 220
+    ? 36
+    : displayQuote.length > 120
+    ? 40
+    : 46;
+
+  const whatFontSize = isStory ? 23 : 19;
+  const outerPad = isStory ? 52 : 36;
+  const innerPadX = isStory ? 48 : 44;
+  const innerPadY = isStory ? 48 : 40;
+  const innerContentWidth = width - outerPad * 2 - innerPadX * 2 - 6;
+
+  const quoteLines = estimateWrappedLines(`“${displayQuote}”`, innerContentWidth, quoteFontSize, true);
+  const whatText = `WHAT HAPPENED: ${exhibit.whatHappened}`;
+  const whatLines = estimateWrappedLines(whatText, innerContentWidth - 26, whatFontSize, false);
+
+  const quoteLineHeight = 1.28;
+  const whatLineHeight = 1.42;
+
+  const headerBlockPx = isStory ? 118 : 102;
+  const footerBlockPx = isStory ? 92 : 82;
+  const centerMarginsAndGapPx = isStory ? 96 : 68;
+  const quoteBlockPx = Math.ceil((quoteLines + 0.4) * quoteFontSize * quoteLineHeight);
+  const whatBlockPx = Math.ceil((whatLines + 0.3) * whatFontSize * whatLineHeight);
+
+  const computedHeight =
+    outerPad * 2 +
+    innerPadY * 2 +
+    headerBlockPx +
+    centerMarginsAndGapPx +
+    quoteBlockPx +
+    whatBlockPx +
+    footerBlockPx +
+    16;
+
+  const height = isOgFixed
+    ? 630
+    : Math.min(maxHeight, Math.max(minHeight, Math.ceil(computedHeight / 10) * 10));
 
   const bars = makeBars(exhibit.id, isStory ? 22 : 24);
   const exhibitNo = String(exhibit.number).padStart(3, "0");
@@ -76,7 +184,7 @@ export async function GET(
           width: "100%",
           height: "100%",
           backgroundColor: "#E8E4DC",
-          padding: isStory ? "56px" : "36px",
+          padding: `${outerPad}px`,
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
@@ -90,7 +198,7 @@ export async function GET(
             height: "100%",
             backgroundColor: "#F3F0EA",
             border: "3px solid #C22B24",
-            padding: isStory ? "52px" : "40px 44px",
+            padding: `${innerPadY}px ${innerPadX}px`,
             display: "flex",
             flexDirection: "column",
             justifyContent: "space-between",
@@ -102,6 +210,7 @@ export async function GET(
               display: "flex",
               flexDirection: "column",
               gap: "16px",
+              flexShrink: 0,
             }}
           >
             <div
@@ -116,6 +225,7 @@ export async function GET(
               <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
                 <div
                   style={{
+                    display: "flex",
                     backgroundColor: "#C22B24",
                     color: "#FAF6F0",
                     fontSize: isStory ? "22px" : "18px",
@@ -128,6 +238,7 @@ export async function GET(
                 </div>
                 <div
                   style={{
+                    display: "flex",
                     backgroundColor: "#F2DCD8",
                     color: "#C22B24",
                     border: "1.5px solid #C22B24",
@@ -143,6 +254,7 @@ export async function GET(
 
               <div
                 style={{
+                  display: "flex",
                   backgroundColor: "#1C1715",
                   color: "#FAF6F0",
                   fontSize: isStory ? "20px" : "16px",
@@ -175,18 +287,20 @@ export async function GET(
             style={{
               display: "flex",
               flexDirection: "column",
-              gap: isStory ? "32px" : "20px",
-              marginTop: "12px",
-              marginBottom: "12px",
+              gap: isStory ? "32px" : "24px",
+              marginTop: isStory ? "24px" : "18px",
+              marginBottom: isStory ? "24px" : "18px",
             }}
           >
             <div
               style={{
+                display: "flex",
                 fontSize: `${quoteFontSize}px`,
                 fontWeight: 700,
-                lineHeight: 1.22,
+                lineHeight: quoteLineHeight,
                 color: "#1C1715",
                 letterSpacing: "-0.02em",
+                whiteSpace: "pre-wrap",
               }}
             >
               {`“${displayQuote}”`}
@@ -197,12 +311,12 @@ export async function GET(
                 display: "flex",
                 borderLeft: "5px solid #C22B24",
                 paddingLeft: "20px",
-                fontSize: isStory ? "24px" : "19px",
-                lineHeight: 1.4,
+                fontSize: `${whatFontSize}px`,
+                lineHeight: whatLineHeight,
                 color: "#6D5C54",
               }}
             >
-              {`WHAT HAPPENED: ${exhibit.whatHappened}`}
+              {whatText}
             </div>
           </div>
 
@@ -215,11 +329,13 @@ export async function GET(
               borderTop: "2px solid #C9B9AE",
               paddingTop: "20px",
               gap: "24px",
+              flexShrink: 0,
             }}
           >
             <div style={{ display: "flex", flexDirection: "column", gap: "6px", flex: 1, minWidth: 0 }}>
               <div
                 style={{
+                  display: "flex",
                   fontSize: isStory ? "22px" : "19px",
                   fontWeight: 700,
                   color: "#C22B24",
@@ -230,6 +346,7 @@ export async function GET(
               </div>
               <div
                 style={{
+                  display: "flex",
                   fontSize: isStory ? "15px" : "14px",
                   color: "#6D5C54",
                   letterSpacing: "0.8px",
@@ -252,6 +369,7 @@ export async function GET(
                 <div
                   key={idx}
                   style={{
+                    display: "flex",
                     width: `${w}px`,
                     height: "100%",
                     backgroundColor: "#C22B24",

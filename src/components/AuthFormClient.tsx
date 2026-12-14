@@ -63,7 +63,7 @@ export function AuthFormClient({
   }
 
   return (
-    <div className="mx-auto min-h-screen max-w-[1100px] px-4 pb-16 sm:px-8 sm:pt-4">
+    <div className="mx-auto min-h-screen max-w-[1320px] px-4 pb-16 sm:px-8 sm:pt-4">
       <TopNav domain={domain} />
 
       <div className="mx-auto mt-10 max-w-md">

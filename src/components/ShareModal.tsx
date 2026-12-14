@@ -164,7 +164,7 @@ export function ShareModal({
               color: format === "landscape" ? "var(--color-on-accent)" : "var(--color-ink-muted)",
             }}
           >
-            Post Card (1200×630)
+            Post Card (Auto Height)
           </button>
           <button
             type="button"
@@ -175,7 +175,7 @@ export function ShareModal({
               color: format === "story" ? "var(--color-on-accent)" : "var(--color-ink-muted)",
             }}
           >
-            Story / Status (4:5)
+            Story / Status (Tall)
           </button>
         </div>
 
@@ -189,7 +189,11 @@ export function ShareModal({
         >
           <div
             className={
-              format === "story"
+              imgLoaded
+                ? format === "story"
+                  ? "relative w-full max-w-[290px] overflow-hidden sm:max-w-[330px]"
+                  : "relative w-full overflow-hidden"
+                : format === "story"
                 ? "relative aspect-[4/5] w-full max-w-[260px] overflow-hidden sm:max-w-[300px]"
                 : "relative aspect-[1200/630] w-full overflow-hidden"
             }
@@ -238,8 +242,12 @@ export function ShareModal({
               src={previewSrc}
               alt={`Rendered PNG share card for Exhibit ${exhibitNo}`}
               onLoad={() => setImgLoaded(true)}
-              className={`block h-full w-full object-contain transition-opacity duration-200 ${
-                imgLoaded ? "opacity-100" : "opacity-0"
+              className={`block w-full object-contain transition-opacity duration-200 ${
+                imgLoaded
+                  ? format === "story"
+                    ? "max-h-[420px] h-auto opacity-100"
+                    : "max-h-[380px] h-auto opacity-100"
+                  : "h-full opacity-0"
               }`}
             />
           </div>

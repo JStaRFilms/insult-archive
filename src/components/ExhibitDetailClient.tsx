@@ -90,9 +90,10 @@ export function ExhibitDetailClient({
   )}`;
 
   return (
-    <div className="mx-auto max-w-[1220px] px-4 pb-16 pt-2 sm:px-8 sm:pt-4">
+    <div className="mx-auto max-w-[1320px] px-4 pb-16 sm:px-8 sm:pt-4">
       <TopNav domain={domain} device={device} currentUser={currentUser} />
 
+      <div className="mx-auto max-w-[1220px]">
       <div className="flex flex-wrap items-center justify-between gap-2 py-5 font-mono text-xs">
         <div className="flex items-center gap-3">
           <Link
@@ -233,7 +234,7 @@ export function ExhibitDetailClient({
             <div className="flex gap-1">
               {(
                 [
-                  ["landscape", "1200×630"],
+                  ["landscape", "POST CARD"],
                   ["story", "STORY"],
                 ] as const
               ).map(([fmt, label]) => (
@@ -266,7 +267,11 @@ export function ExhibitDetailClient({
           >
             <div
               className={
-                format === "story"
+                imgLoaded
+                  ? format === "story"
+                    ? "relative w-full max-w-[340px] overflow-hidden"
+                    : "relative w-full overflow-hidden"
+                  : format === "story"
                   ? "relative aspect-[4/5] w-full max-w-[304px] overflow-hidden"
                   : "relative aspect-[1200/630] w-full overflow-hidden"
               }
@@ -291,8 +296,12 @@ export function ExhibitDetailClient({
                 src={previewSrc}
                 alt={`Shareable PNG card for Exhibit ${exNo}`}
                 onLoad={() => setImgLoaded(true)}
-                className={`h-full w-full object-contain transition-opacity duration-200 ${
-                  imgLoaded ? "opacity-100" : "opacity-0"
+                className={`block w-full object-contain transition-opacity duration-200 ${
+                  imgLoaded
+                    ? format === "story"
+                      ? "max-h-[540px] h-auto opacity-100"
+                      : "max-h-[460px] h-auto opacity-100"
+                    : "h-full opacity-0"
                 }`}
               />
             </div>
@@ -368,6 +377,8 @@ export function ExhibitDetailClient({
             </button>
           )}
         </aside>
+      </div>
+
       </div>
 
       <SiteFooter />

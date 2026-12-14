@@ -301,9 +301,10 @@ export function UploadStudioClient({
   const keptCount = preview ? preview.exhibits.length - excluded.size : 0;
 
   return (
-    <div className="mx-auto max-w-[760px] px-4 pb-20 sm:px-6 sm:pt-4">
+    <div className="mx-auto max-w-[1320px] px-4 pb-20 sm:px-8 sm:pt-4">
       <TopNav domain={domain} device={device} currentUser={user} />
 
+      <div className="mx-auto max-w-[760px]">
       {/* Compact, clean header */}
       <section className="pt-5 pb-4 sm:pt-7">
         <h1 className="font-display text-2xl font-bold tracking-[-0.025em] sm:text-4xl">
@@ -1056,6 +1057,7 @@ export function UploadStudioClient({
           )}
         </div>
       )}
+      </div>
 
       <SiteFooter />
     </div>

@@ -26,7 +26,7 @@ export async function generateMetadata({
   const authorHandle = `@${exhibit.username || "john"}`;
   const shortQuote =
     exhibit.quote.length > 140 ? `${exhibit.quote.slice(0, 137)}…` : exhibit.quote;
-  const ogUrl = `/api/share/${exhibit.id}?format=landscape`;
+  const ogUrl = `/api/share/${exhibit.id}?format=landscape&og=1`;
   const canonicalPath = `/exhibit/${exhibit.id}`;
 
   return {

@@ -77,8 +77,9 @@ export default async function UserDossierPage({
 
   if (bundle.exhibits.length === 0) {
     return (
-      <div className="mx-auto max-w-[1000px] px-4 pb-16 sm:px-8 sm:pt-4">
+      <div className="mx-auto max-w-[1320px] px-4 pb-16 sm:px-8 sm:pt-4">
         <TopNav domain="insult.jstarstudios.com" currentUser={currentUser} />
+        <div className="mx-auto max-w-[1000px]">
         <div className="pt-4">
           <Link
             href="/"
@@ -139,6 +140,7 @@ export default async function UserDossierPage({
             </p>
           )}
         </section>
+        </div>
       </div>
     );
   }
