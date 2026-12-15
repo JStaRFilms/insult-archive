@@ -3,7 +3,7 @@ import { getGlobalFeedData } from "@/lib/dossier-store";
 
 export const dynamic = "force-dynamic";
 
-export const alt = "The AI Insult Dossier — Red Side Roasts & Blue Side Begging at AI Models";
+export const alt = "The AI Insult Dossier: Red Side Roasts & Blue Side Begging at AI Models";
 export const size = {
   width: 1200,
   height: 630,
@@ -142,7 +142,7 @@ export default async function OpenGraphImage() {
                     color: "#4B3F39",
                   }}
                 >
-                  Public social feed of developers cooking — or abnormally begging — their AI
+                  Public social feed of developers cooking or abnormally begging their AI
                   models. Claim your /username and drop yours.
                 </div>
               </div>

@@ -28,11 +28,11 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "The AI Insult Dossier — Red Side Roasts & Blue Side Begging at AI",
+    default: "The AI Insult Dossier: Red Side Roasts & Blue Side Begging at AI",
     template: "%s · The AI Insult Dossier",
   },
   description:
-    "Public social feed of developers roasting — or abnormally begging — AI coding models (GPT-6, Gemini, Opus, Codex). Claim your /username, import via AI prompt or post manually, vote verdicts, and export PNG receipts.",
+    "Public social feed of developers roasting or abnormally begging AI coding models (GPT-6, Gemini, Opus, Codex). Claim your /username, import via AI prompt or post manually, vote verdicts, and export PNG receipts.",
   keywords: [
     "AI insults",
     "AI roasts",
@@ -66,9 +66,9 @@ export const metadata: Metadata = {
     },
   },
   openGraph: {
-    title: "The AI Insult Dossier — Red Side Roasts & Blue Side Begging at AI",
+    title: "The AI Insult Dossier: Red Side Roasts & Blue Side Begging at AI",
     description:
-      "Public social feed of developers cooking — or abnormally begging — their AI models. Claim your /username, drop yours via AI prompt or manual post, vote verdicts, and share PNG receipts.",
+      "Public social feed of developers cooking or abnormally begging their AI models. Claim your /username, drop yours via AI prompt or manual post, vote verdicts, and share PNG receipts.",
     url: SITE_URL,
     type: "website",
     locale: "en_US",

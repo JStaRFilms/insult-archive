@@ -7,7 +7,7 @@ import { getLocalAvatar } from "@/lib/duotone";
 
 export const dynamic = "force-dynamic";
 
-export const alt = "User Dossier — The AI Insult Dossier";
+export const alt = "User Dossier | The AI Insult Dossier";
 export const size = {
   width: 1200,
   height: 630,

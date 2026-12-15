@@ -35,7 +35,7 @@ export default async function HomePage() {
         "@type": "CollectionPage",
         "@id": `${SITE_URL}/#collection`,
         url: SITE_URL,
-        name: `The AI Insult Dossier — ${feedData.platformTotals.exhibitsCount} Published AI Roasts & Polite Receipts`,
+        name: `The AI Insult Dossier (${feedData.platformTotals.exhibitsCount} Published AI Roasts & Polite Receipts)`,
         isPartOf: { "@id": `${SITE_URL}/#website` },
         mainEntity: {
           "@type": "ItemList",

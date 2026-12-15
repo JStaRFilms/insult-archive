@@ -38,7 +38,7 @@ export async function generateMetadata({
 
   return {
     title: headline,
-    description: `“${shortQuote}” — ${exhibit.whatHappened}`,
+    description: `“${shortQuote}” (${exhibit.whatHappened})`,
     keywords: [
       exhibit.model,
       exhibit.trigger,
@@ -56,15 +56,15 @@ export async function generateMetadata({
       url: `${SITE_URL}${canonicalPath}`,
       publishedTime: exhibit.timestampUtc,
       title: ogTitle,
-      description: `“${shortQuote}” — ${exhibit.whatHappened}`,
+      description: `“${shortQuote}” (${exhibit.whatHappened})`,
       images: [
         {
           url: ogUrl,
           width: 1200,
           height: 630,
           alt: isPolite
-            ? `Blue Side Exhibit #${exNo} — ${exhibit.model} polite receipt`
-            : `Exhibit #${exNo} — ${exhibit.model} roast receipt`,
+            ? `Blue Side Exhibit #${exNo}: ${exhibit.model} polite receipt`
+            : `Exhibit #${exNo}: ${exhibit.model} roast receipt`,
         },
       ],
     },
@@ -104,7 +104,7 @@ export default async function ExhibitPage({
         headline: isPolite
           ? `@${authorUsername} Blue Side #${exNo}: caught begging ${exhibit.model}`
           : `@${authorUsername} Exhibit #${exNo}: ${exhibit.model} got cooked`,
-        articleBody: `${exhibit.quote} — Why it happened: ${exhibit.whatHappened}`,
+        articleBody: `${exhibit.quote} (Why it happened: ${exhibit.whatHappened})`,
         datePublished: exhibit.timestampUtc,
         image: `${SITE_URL}/api/share/${exhibit.id}?format=landscape&og=1`,
         about: {

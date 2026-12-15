@@ -35,11 +35,11 @@ export async function generateMetadata({
     politeCount > 0 ? ` plus ${politeCount} Blue Side polite receipts` : "";
   const desc =
     user.bio ||
-    `@${user.username}'s AI Insult Dossier — ${user.totalAngryEvents} audited outbursts${politeSummary} (${user.exhibitCount} published exhibits).`;
+    `@${user.username}'s AI Insult Dossier: ${user.totalAngryEvents} audited outbursts${politeSummary} (${user.exhibitCount} published exhibits).`;
   const ogImageUrl = `/${user.username}/opengraph-image`;
 
   return {
-    title: `@${user.username} (${user.displayName}) — AI Insult Dossier`,
+    title: `@${user.username} (${user.displayName}) | AI Insult Dossier`,
     description: desc,
     alternates: { canonical: `/${user.username}` },
     openGraph: {
@@ -176,7 +176,7 @@ export default async function UserDossierPage({
         "@type": "ProfilePage",
         "@id": profileUrl,
         url: profileUrl,
-        name: `@${bundle.user.username} (${bundle.user.displayName}) — The AI Insult Dossier`,
+        name: `@${bundle.user.username} (${bundle.user.displayName}) | The AI Insult Dossier`,
         mainEntity: {
           "@type": "Person",
           name: bundle.user.displayName,
