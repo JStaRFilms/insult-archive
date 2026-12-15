@@ -28,6 +28,35 @@
   --color-amber: #E2A43B;
 }
 
+/* Blue Side: Abnormally Polite / Begging / Glazing / Love */
+[data-polarity="polite"] {
+  --color-ground: #E4E9F2;
+  --color-surface: #F1F4FA;
+  --color-surface-muted: #D5DFEE;
+  --color-ink: #121826;
+  --color-ink-muted: #4E5E7A;
+  --color-border: #B7C4DC;
+  --color-accent: #1B4FD8;
+  --color-accent-hover: #143DB0;
+  --color-accent-soft: #DCE6FA;
+  --color-on-accent: #F7FAFF;
+  --color-amber: #0F766E;
+}
+
+[data-theme="dark"][data-polarity="polite"] {
+  --color-ground: #0D121C;
+  --color-surface: #131B29;
+  --color-surface-muted: #1B2639;
+  --color-ink: #EDF2FA;
+  --color-ink-muted: #93A5C4;
+  --color-border: #2A3852;
+  --color-accent: #4F8BFF;
+  --color-accent-hover: #6DA0FF;
+  --color-accent-soft: #18294A;
+  --color-on-accent: #F7FAFF;
+  --color-amber: #2DD4BF;
+}
+
 @theme inline {
   --font-display: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, monospace;

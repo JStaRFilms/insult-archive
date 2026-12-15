@@ -63,19 +63,22 @@ export default async function UserDossierPage({
     notFound();
   }
 
-  const [bundle, socialData, currentUser] = await Promise.all([
-    getUserDossier(clean),
-    getAllSummaries(),
+  const [currentUser, socialData] = await Promise.all([
     getCurrentUser(),
+    getAllSummaries(),
   ]);
+
+  const isOwnerPreview = currentUser?.username === clean;
+  const bundle = await getUserDossier(clean, { includeArchived: isOwnerPreview });
 
   if (!bundle) {
     notFound();
   }
 
   const isOwner = currentUser?.username === bundle.user.username;
+  const archivedExhibits = isOwner ? bundle.archivedExhibits || [] : [];
 
-  if (bundle.exhibits.length === 0) {
+  if (bundle.exhibits.length === 0 && archivedExhibits.length === 0) {
     return (
       <div className="mx-auto max-w-[1320px] px-4 pb-16 sm:px-8 sm:pt-4">
         <TopNav domain="insult.jstarstudios.com" currentUser={currentUser} />
@@ -153,6 +156,7 @@ export default async function UserDossierPage({
   return (
     <ArchiveClient
       exhibits={bundle.exhibits}
+      archivedExhibits={archivedExhibits}
       analytics={bundle.analytics}
       initialSummaries={userSummaries}
       persistenceMode={socialData.mode}

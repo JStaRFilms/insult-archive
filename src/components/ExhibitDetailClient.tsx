@@ -2,16 +2,29 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, Copy, Download, ExternalLink, Loader2, Share2 } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowLeft,
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  Loader2,
+  Pencil,
+  Share2,
+} from "lucide-react";
 import type { AuthSessionUser, Exhibit } from "@/data/types";
 import { DeviceIdentity, getOrCreateBrowserDeviceIdentity } from "@/lib/device-tag";
+import { getContextPrefix, getSeverityDisplay, type UiPolarity } from "@/lib/polarity-ui";
 import { ExhibitSocialPanel } from "./ExhibitSocialPanel";
+import { OwnerExhibitModal } from "./OwnerExhibitModal";
 import { SiteFooter } from "./SiteFooter";
 import { TopNav } from "./TopNav";
 import { UserAvatar } from "./UserAvatar";
 
 export function ExhibitDetailClient({
-  exhibit,
+  exhibit: initialExhibit,
   domain,
   nextExhibit,
   prevExhibit,
@@ -23,24 +36,67 @@ export function ExhibitDetailClient({
   prevExhibit: Exhibit | null;
   currentUser?: AuthSessionUser | null;
 }) {
+  const [exhibit, setExhibit] = useState<Exhibit>(initialExhibit);
   const authorUsername = exhibit.username || "john";
+  const isOwner = Boolean(currentUser && currentUser.username === authorUsername);
+  const polarity: UiPolarity =
+    (exhibit as Exhibit & { polarity?: UiPolarity }).polarity === "polite" ? "polite" : "rage";
+  const isArchived = Boolean((exhibit as Exhibit & { archived?: boolean }).archived);
+  const sev = getSeverityDisplay(exhibit.severity, polarity);
+
   const [device, setDevice] = useState<DeviceIdentity | null>(null);
   const [format, setFormat] = useState<"landscape" | "story">("landscape");
   const [copied, setCopied] = useState(false);
   const [canNativeShare, setCanNativeShare] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
+  const [editingOpen, setEditingOpen] = useState(false);
+  const [togglingArchive, setTogglingArchive] = useState(false);
+  const [imgRevision, setImgRevision] = useState(0);
+
+  useEffect(() => {
+    setExhibit(initialExhibit);
+  }, [initialExhibit]);
 
   useEffect(() => {
     setDevice(getOrCreateBrowserDeviceIdentity());
     setCanNativeShare(typeof navigator !== "undefined" && "share" in navigator);
   }, []);
 
+  useEffect(() => {
+    if (polarity === "polite") {
+      document.documentElement.setAttribute("data-polarity", "polite");
+    } else {
+      document.documentElement.removeAttribute("data-polarity");
+    }
+    return () => {
+      document.documentElement.removeAttribute("data-polarity");
+    };
+  }, [polarity]);
+
   const exNo = String(exhibit.number).padStart(3, "0");
   const origin =
     typeof window !== "undefined" ? window.location.origin : `https://${domain}`;
   const permalink = `${origin}/exhibit/${exhibit.id}`;
-  const previewSrc = `/api/share/${exhibit.id}?format=${format}`;
-  const downloadSrc = `/api/share/${exhibit.id}?format=${format}&download=1`;
+  const previewSrc = `/api/share/${exhibit.id}?format=${format}${imgRevision ? `&v=${imgRevision}` : ""}`;
+  const downloadSrc = `/api/share/${exhibit.id}?format=${format}&download=1${imgRevision ? `&v=${imgRevision}` : ""}`;
+
+  async function toggleArchiveDirect() {
+    if (!isOwner || togglingArchive) return;
+    setTogglingArchive(true);
+    try {
+      const res = await fetch(`/api/exhibit/${encodeURIComponent(exhibit.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ archived: !isArchived }),
+      });
+      const data = await res.json();
+      if (res.ok && data.exhibit) {
+        setExhibit(data.exhibit as Exhibit);
+      }
+    } finally {
+      setTogglingArchive(false);
+    }
+  }
 
   useEffect(() => {
     setImgLoaded(false);
@@ -152,6 +208,29 @@ export function ExhibitDetailClient({
               border: "1.5px solid var(--color-accent)",
             }}
           >
+            {isArchived && (
+              <div
+                className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] px-3 py-2 font-mono text-[11px]"
+                style={{
+                  backgroundColor: "var(--color-accent-soft)",
+                  border: "1px dashed var(--color-accent)",
+                  color: "var(--color-accent)",
+                }}
+              >
+                <span>ARCHIVED · HIDDEN FROM PUBLIC FEEDS &amp; VISITORS</span>
+                {isOwner && (
+                  <button
+                    type="button"
+                    disabled={togglingArchive}
+                    onClick={toggleArchiveDirect}
+                    className="cursor-pointer font-bold uppercase underline"
+                  >
+                    Restore Public
+                  </button>
+                )}
+              </div>
+            )}
+
             <div
               className="flex flex-wrap items-center justify-between gap-2 pb-3"
               style={{ borderBottom: "1px solid var(--color-border)" }}
@@ -164,7 +243,17 @@ export function ExhibitDetailClient({
                     color: "var(--color-on-accent)",
                   }}
                 >
-                  EXHIBIT № {exNo}
+                  EXHIBIT #{exNo}
+                </span>
+                <span
+                  className="rounded-[2px] px-2.5 py-0.5 font-mono text-xs font-semibold uppercase"
+                  style={{
+                    backgroundColor: "var(--color-accent-soft)",
+                    color: "var(--color-accent)",
+                    border: "1px solid var(--color-accent)",
+                  }}
+                >
+                  {sev.label}
                 </span>
                 <span
                   className="rounded-[2px] px-2.5 py-0.5 font-mono text-xs font-semibold uppercase"
@@ -176,9 +265,45 @@ export function ExhibitDetailClient({
                   {exhibit.model}
                 </span>
               </div>
-              <span className="font-mono text-xs" style={{ color: "var(--color-ink-muted)" }}>
-                {exhibit.dateLabel} · {exhibit.timeWatLabel}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-xs" style={{ color: "var(--color-ink-muted)" }}>
+                  {exhibit.dateLabel} · {exhibit.timeWatLabel}
+                </span>
+                {isOwner && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setEditingOpen(true)}
+                      className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[2px] px-2 font-mono text-[10px] font-semibold uppercase"
+                      style={{
+                        backgroundColor: "var(--color-ground)",
+                        border: "1px solid var(--color-border)",
+                        color: "var(--color-ink)",
+                      }}
+                    >
+                      <Pencil className="h-3 w-3" /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      disabled={togglingArchive}
+                      onClick={toggleArchiveDirect}
+                      className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[2px] px-2 font-mono text-[10px] font-semibold uppercase disabled:opacity-50"
+                      style={{
+                        backgroundColor: "var(--color-ground)",
+                        border: "1px solid var(--color-border)",
+                        color: "var(--color-ink-muted)",
+                      }}
+                    >
+                      {isArchived ? (
+                        <ArchiveRestore className="h-3 w-3" />
+                      ) : (
+                        <Archive className="h-3 w-3" />
+                      )}
+                      {isArchived ? "Restore" : "Archive"}
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
 
             <blockquote className="font-display text-2xl font-bold leading-snug tracking-[-0.02em] sm:text-[28px]">
@@ -192,7 +317,7 @@ export function ExhibitDetailClient({
                 color: "var(--color-ink-muted)",
               }}
             >
-              <strong style={{ color: "var(--color-ink)" }}>Why I snapped:</strong>{" "}
+              <strong style={{ color: "var(--color-ink)" }}>{getContextPrefix(polarity)}</strong>{" "}
               {exhibit.whatHappened}
             </p>
 
@@ -213,7 +338,12 @@ export function ExhibitDetailClient({
             </div>
           </article>
 
-          <ExhibitSocialPanel exhibitId={exhibit.id} device={device} currentUser={currentUser} />
+          <ExhibitSocialPanel
+            exhibitId={exhibit.id}
+            device={device}
+            currentUser={currentUser}
+            polarity={polarity}
+          />
         </div>
 
         {/* Right: Shareable PNG Receipt Studio */}
@@ -382,6 +512,21 @@ export function ExhibitDetailClient({
       </div>
 
       <SiteFooter />
+
+      {editingOpen && (
+        <OwnerExhibitModal
+          exhibit={exhibit}
+          onClose={() => setEditingOpen(false)}
+          onSaved={(updated) => {
+            setExhibit(updated);
+            setImgRevision((r) => r + 1);
+          }}
+          onArchiveChanged={(updated) => {
+            setExhibit(updated);
+            setImgRevision((r) => r + 1);
+          }}
+        />
+      )}
     </div>
   );
 }

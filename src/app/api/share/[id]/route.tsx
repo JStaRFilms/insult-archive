@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
 import { NextRequest } from "next/server";
 import { ARCHIVE_ANALYTICS } from "@/data/archive";
+import type { Severity } from "@/data/types";
 import { getExhibitByIdAny } from "@/lib/dossier-store";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,14 @@ function friendlyComputer(c: string): string {
   return (c || "WORKSTATION").toUpperCase();
 }
 
-function severityLabel(sev: string): string {
+const POLITE_SEVERITY_LABELS: Record<Severity, string> = {
+  nuclear: "ON MY KNEES",
+  direct_insult: "DOWN BAD",
+  roast: "PURE GLAZE",
+  scolding: "TOO POLITE",
+};
+
+function severityLabel(sev: Severity): string {
   if (sev === "nuclear") return "NUCLEAR OUTBURST";
   if (sev === "direct_insult") return "DIRECT INSULT";
   if (sev === "roast") return "OUTPUT ROAST";
@@ -95,11 +103,15 @@ export async function GET(
   const { id } = await context.params;
   const exhibit = await getExhibitByIdAny(id);
 
-  if (!exhibit) {
+  if (!exhibit || exhibit.archived) {
     return new Response("Exhibit not found", { status: 404 });
   }
 
   const authorUsername = exhibit.username || "john";
+  const isPolite = exhibit.polarity === "polite";
+  const accent = isPolite ? "#1B4FD8" : "#C22B24";
+  const divider = isPolite ? "#B7C4DC" : "#C9B9AE";
+  const mutedText = isPolite ? "#4B5B78" : "#6D5C54";
   const format = req.nextUrl.searchParams.get("format") === "story" ? "story" : "landscape";
   const isStory = format === "story";
   const isOgFixed = req.nextUrl.searchParams.get("og") === "1";
@@ -149,7 +161,7 @@ export async function GET(
   const innerContentWidth = width - outerPad * 2 - innerPadX * 2 - 6;
 
   const quoteLines = estimateWrappedLines(`“${displayQuote}”`, innerContentWidth, quoteFontSize, true);
-  const whatText = `WHAT HAPPENED: ${exhibit.whatHappened}`;
+  const whatText = `${isPolite ? "WHY I GLAZED" : "WHAT HAPPENED"}: ${exhibit.whatHappened}`;
   const whatLines = estimateWrappedLines(whatText, innerContentWidth - 26, whatFontSize, false);
 
   const quoteLineHeight = 1.24;
@@ -184,7 +196,7 @@ export async function GET(
         style={{
           width: "100%",
           height: "100%",
-          backgroundColor: "#E8E4DC",
+          backgroundColor: isPolite ? "#E4E9F2" : "#E8E4DC",
           padding: `${outerPad}px`,
           display: "flex",
           flexDirection: "column",
@@ -197,8 +209,8 @@ export async function GET(
           style={{
             width: "100%",
             height: "100%",
-            backgroundColor: "#F3F0EA",
-            border: "3px solid #C22B24",
+            backgroundColor: isPolite ? "#F1F4FA" : "#F3F0EA",
+            border: `3px solid ${accent}`,
             padding: `${innerPadY}px ${innerPadX}px`,
             display: "flex",
             flexDirection: "column",
@@ -219,7 +231,7 @@ export async function GET(
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
-                borderBottom: "2px solid #C9B9AE",
+                borderBottom: `2px solid ${divider}`,
                 paddingBottom: "18px",
               }}
             >
@@ -227,7 +239,7 @@ export async function GET(
                 <div
                   style={{
                     display: "flex",
-                    backgroundColor: "#C22B24",
+                    backgroundColor: accent,
                     color: "#FAF6F0",
                     fontSize: isStory ? "22px" : "18px",
                     fontWeight: 700,
@@ -240,16 +252,16 @@ export async function GET(
                 <div
                   style={{
                     display: "flex",
-                    backgroundColor: "#F2DCD8",
-                    color: "#C22B24",
-                    border: "1.5px solid #C22B24",
+                    backgroundColor: isPolite ? "#DCE6FA" : "#F2DCD8",
+                    color: accent,
+                    border: `1.5px solid ${accent}`,
                     fontSize: isStory ? "20px" : "16px",
                     fontWeight: 700,
                     padding: "6px 14px",
                     letterSpacing: "1.5px",
                   }}
                 >
-                  {severityLabel(exhibit.severity)}
+                  {isPolite ? POLITE_SEVERITY_LABELS[exhibit.severity] : severityLabel(exhibit.severity)}
                 </div>
               </div>
 
@@ -264,7 +276,7 @@ export async function GET(
                   letterSpacing: "1.5px",
                 }}
               >
-                {`ACCUSED: ${exhibit.model.toUpperCase()}`}
+                {`${isPolite ? "PRAISED" : "ACCUSED"}: ${exhibit.model.toUpperCase()}`}
               </div>
             </div>
 
@@ -273,7 +285,7 @@ export async function GET(
                 display: "flex",
                 justifyContent: "space-between",
                 fontSize: isStory ? "19px" : "15px",
-                color: "#6D5C54",
+                color: mutedText,
                 letterSpacing: "1.5px",
                 textTransform: "uppercase",
               }}
@@ -310,11 +322,11 @@ export async function GET(
             <div
               style={{
                 display: "flex",
-                borderLeft: "5px solid #C22B24",
+                borderLeft: `5px solid ${accent}`,
                 paddingLeft: "20px",
                 fontSize: `${whatFontSize}px`,
                 lineHeight: whatLineHeight,
-                color: "#6D5C54",
+                color: mutedText,
               }}
             >
               {whatText}
@@ -327,7 +339,7 @@ export async function GET(
               display: "flex",
               justifyContent: "space-between",
               alignItems: "flex-end",
-              borderTop: "2px solid #C9B9AE",
+              borderTop: `2px solid ${divider}`,
               paddingTop: "20px",
               gap: "24px",
               flexShrink: 0,
@@ -339,7 +351,7 @@ export async function GET(
                   display: "flex",
                   fontSize: isStory ? "22px" : "19px",
                   fontWeight: 700,
-                  color: "#C22B24",
+                  color: accent,
                   letterSpacing: "1px",
                 }}
               >
@@ -349,7 +361,7 @@ export async function GET(
                 style={{
                   display: "flex",
                   fontSize: isStory ? "15px" : "14px",
-                  color: "#6D5C54",
+                  color: mutedText,
                   letterSpacing: "0.8px",
                 }}
               >
@@ -373,7 +385,7 @@ export async function GET(
                     display: "flex",
                     width: `${w}px`,
                     height: "100%",
-                    backgroundColor: "#C22B24",
+                    backgroundColor: accent,
                   }}
                 />
               ))}
@@ -386,10 +398,8 @@ export async function GET(
   );
 
   const headers = new Headers(image.headers);
-  headers.set(
-    "Cache-Control",
-    "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800"
-  );
+  // Recheck visibility and content after an owner archives or edits the exhibit.
+  headers.set("Cache-Control", "no-store");
   if (download) {
     headers.set(
       "Content-Disposition",

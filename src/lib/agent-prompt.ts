@@ -1,3 +1,4 @@
+import { POLITE_TRIGGER_CATEGORIES, TRIGGER_CATEGORIES } from "@/data/types";
 import { DOSSIER_SCHEMA_VERSION } from "./dossier-schema";
 
 export const AGENT_EXPORT_PROMPT = `Run a read-only audit across my AI coding & chat history (you may run this in the background and fan out read-only subagents across linked machines/environments if available) and generate a single JSON file called \`my-insult-dossier.json\` cataloging every time I got angry at, roasted, or insulted an AI model.
@@ -77,6 +78,34 @@ REQUIRED JSON FORMAT:
 }
 
 Write the finished JSON to ./my-insult-dossier.json and reply with my top stats + file path when done so I can review and upload it at insult.jstarstudios.com/upload.`;
+
+const POLITE_EXPORT_RULES = `Blue Side: Look for messages where I begged or pleaded with an AI ("abeg", "please, I beg you", "on my knees"), used unnecessary formality ("sorry to bother you, sir"), offered a bargain, celebrated with relief, or went overboard with praise, gratitude, or love ("you're the GOAT", "oh my god thank you so much I love you"). Skip routine requests with a single "please" or "thanks."
+- Set "polarity" to "polite" and use one exact trigger label: ${POLITE_TRIGGER_CATEGORIES.join(" | ")}.
+- Use "nuclear" for the most over-the-top begging or praise, "direct_insult" for desperate pleading, "roast" for praise or affection, and "scolding" for excessive courtesy. Put short phrases actually used in the quote in "terms".`;
+
+const POLITE_EXPORT_FORMAT = `Scan read-only on this machine and any linked machines you can access. Check T3 Code, Codex CLI, Claude Code, Cursor, Gemini CLI, Antigravity, Pi, and any local AI chat exports. Read user-authored turns and only enough neighboring context and session metadata to identify what happened, the model, and the timestamp. Deduplicate copies across logs. Skip imported examples, assistant-written prompts, and forwarded messages.
+
+Never read .env files, SSH keys, or credentials. Scrub secrets, tokens, database URLs, private emails, phone numbers, private project identifiers, and local paths from quotes and context. Keep the remaining quote verbatim. Keep the audit local and write only the final JSON file ./my-insult-dossier.json.
+
+Use schemaVersion "${DOSSIER_SCHEMA_VERSION}". Include a short "bio", the display "timezoneLabel", a "dateRange" with "first" and "last" as YYYY-MM-DD, "totals" with the actual "totalHumanMessages", "totalThreadsAndSessions", and "computersScanned", and one "exhibits" array. Include 10 to 100 verified exhibits when available. Skip invented entries even if you have fewer hits.
+
+Each exhibit needs "quote" (3 to 800 characters), "whatHappened" (one or two sentences, up to 320 characters), "model", "provider", "source", "computer", "creationSource" ("web", "desktop", "mobile", "cli", or "unknown"), "projectArea", "polarity", "severity", "trigger", "terms" (up to six short phrases), "timestampUtc" (ISO 8601), "hourLocal" (0 to 23 in the display timezone), "inputStyle" ("typed" or "voice"), and "featured" (boolean).
+
+Report the count for each side and the file path so I can review the output and upload it at insult.jstarstudios.com/upload.`;
+
+export const POLITE_AGENT_EXPORT_PROMPT = `Build a Blue Side dossier of the funniest times I got unusually polite with an AI.
+
+${POLITE_EXPORT_RULES}
+
+${POLITE_EXPORT_FORMAT}`;
+
+export const COMBINED_AGENT_EXPORT_PROMPT = `Build one dossier with both Red Side and Blue Side exhibits in the same JSON array. Include both sides when the logs support them.
+
+Red Side: Capture unusually angry human messages, direct insults, roasts, and sharp scoldings aimed at an AI. Set "polarity" to "rage". Use "nuclear", "direct_insult", "roast", or "scolding" and one exact trigger label: ${TRIGGER_CATEGORIES.join(" | ")}. Put the actual insults or exclamations in "terms". For a mixed message, pick the side that best describes its main point and include it once.
+
+${POLITE_EXPORT_RULES}
+
+${POLITE_EXPORT_FORMAT}`;
 
 export const SAMPLE_DOSSIER_JSON = JSON.stringify(
   {

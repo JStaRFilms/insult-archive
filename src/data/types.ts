@@ -1,4 +1,5 @@
 export type Severity = "nuclear" | "direct_insult" | "roast" | "scolding";
+export type Polarity = "rage" | "polite";
 
 export const TRIGGER_CATEGORIES = [
   "UI Slop & Dev Jargon",
@@ -9,7 +10,18 @@ export const TRIGGER_CATEGORIES = [
   "Slow / Stalled / Confusing",
 ] as const;
 
-export type TriggerCategory = (typeof TRIGGER_CATEGORIES)[number];
+export const POLITE_TRIGGER_CATEGORIES = [
+  "Desperate Begging & Pleading",
+  "Over-the-Top Love & Gratitude",
+  "Excessive Politeness & Apologies",
+  "Glazing & Worshipping the Model",
+  "Bargaining & Bribes",
+  "Emotional Relief & Celebration",
+] as const;
+
+export const ALL_TRIGGER_CATEGORIES = [...TRIGGER_CATEGORIES, ...POLITE_TRIGGER_CATEGORIES] as const;
+
+export type TriggerCategory = (typeof ALL_TRIGGER_CATEGORIES)[number];
 
 export interface Exhibit {
   id: string;
@@ -29,6 +41,8 @@ export interface Exhibit {
   provider: string;
   projectArea: string;
   severity: Severity;
+  polarity?: Polarity;
+  archived?: boolean;
   trigger: TriggerCategory;
   terms: string[];
   quote: string;
@@ -111,6 +125,7 @@ export interface PublicUser {
   createdAt: string;
   hasDossier: boolean;
   exhibitCount: number;
+  politeCount?: number;
   totalAngryEvents: number;
   directInsultCount: number;
   nuclearCount: number;

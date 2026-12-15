@@ -5,14 +5,8 @@ import Link from "next/link";
 import { ArrowUp, MessageSquare, Send } from "lucide-react";
 import type { AuthSessionUser } from "@/data/types";
 import type { DeviceIdentity } from "@/lib/device-tag";
+import { getReactionLabels, type UiPolarity } from "@/lib/polarity-ui";
 import type { ExhibitSocialState, ReactionKey } from "@/lib/social-store";
-
-const REACTION_META: Array<{ key: ReactionKey; label: string }> = [
-  { key: "deserved", label: "DESERVED" },
-  { key: "cooked", label: "COOKED 'EM" },
-  { key: "models_fault", label: "MODEL'S FAULT" },
-  { key: "too_harsh", label: "TOO HARSH" },
-];
 
 function formatRelative(iso: string): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
@@ -28,12 +22,14 @@ export function ExhibitSocialPanel({
   exhibitId,
   device,
   currentUser,
+  polarity = "rage",
   compact = false,
   onSummaryChange,
 }: {
   exhibitId: string;
   device: DeviceIdentity | null;
   currentUser?: AuthSessionUser | null;
+  polarity?: UiPolarity;
   compact?: boolean;
   onSummaryChange?: (
     exhibitId: string,
@@ -109,11 +105,19 @@ export function ExhibitSocialPanel({
   const myReactions = state?.myReactions || [];
   const comments = state?.comments || [];
 
+  const labels = getReactionLabels(polarity);
+  const reactionMeta: Array<{ key: ReactionKey; label: string }> = [
+    { key: "deserved", label: labels.deserved },
+    { key: "cooked", label: labels.cooked },
+    { key: "models_fault", label: labels.models_fault },
+    { key: "too_harsh", label: labels.too_harsh },
+  ];
+
   return (
     <div className="flex flex-col gap-4">
       {/* Verdict reaction buttons */}
       <div className="flex flex-wrap gap-2">
-        {REACTION_META.map((item) => {
+        {reactionMeta.map((item) => {
           const active = myReactions.includes(item.key);
           return (
             <button

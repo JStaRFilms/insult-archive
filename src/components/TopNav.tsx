@@ -94,7 +94,7 @@ export function TopNav({
           aria-hidden="true"
           className="shrink-0"
         >
-          <rect width="64" height="64" rx="12" fill="#C22B24" />
+          <rect width="64" height="64" rx="12" fill="var(--color-accent)" />
           <rect
             x="5"
             y="5"
@@ -107,7 +107,7 @@ export function TopNav({
           />
           <path d="M16 16H48V41H31L21 49V41H16V16Z" fill="#F3F0EA" />
           <rect x="29.5" y="21" width="5" height="11.5" rx="1" fill="#1C1715" />
-          <rect x="29.5" y="34.5" width="5" height="4" rx="1" fill="#C22B24" />
+          <rect x="29.5" y="34.5" width="5" height="4" rx="1" fill="var(--color-accent)" />
         </svg>
         <span
           className="truncate font-display text-[15px] font-bold tracking-[-0.02em] sm:hidden"

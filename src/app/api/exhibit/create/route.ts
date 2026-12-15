@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { TRIGGER_CATEGORIES, type Severity, type TriggerCategory } from "@/data/types";
+import { ALL_TRIGGER_CATEGORIES } from "@/data/types";
 import { getCurrentUserFromRequest } from "@/lib/auth";
 import {
   MAX_EXHIBITS_PER_DAY,
@@ -20,6 +20,7 @@ const ManualExhibitSchema = z.object({
 
   // Optional fields
   severity: z.enum(["nuclear", "direct_insult", "roast", "scolding"]).optional().default("roast"),
+  polarity: z.enum(["rage", "polite"]).optional().default("rage"),
   trigger: z.string().max(80).optional(),
   provider: z.string().max(40).optional(),
   source: z.string().max(40).optional(),
@@ -129,11 +130,8 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const trigger: TriggerCategory = (TRIGGER_CATEGORIES as readonly string[]).includes(
-    d.trigger || ""
-  )
-    ? (d.trigger as TriggerCategory)
-    : "Shortcuts & Broken Promises";
+  const trigger = ALL_TRIGGER_CATEGORIES.find((category) => category === d.trigger?.trim()) ??
+    (d.polarity === "polite" ? "Desperate Begging & Pleading" : "Shortcuts & Broken Promises");
 
   const provider =
     sanitizeAndScrubText(d.provider || "", 35, redactions) || guessProvider(model);
@@ -176,7 +174,8 @@ export async function POST(req: NextRequest) {
       model,
       provider,
       projectArea,
-      severity: d.severity as Severity,
+      severity: d.severity,
+      polarity: d.polarity,
       trigger,
       terms,
       quote,

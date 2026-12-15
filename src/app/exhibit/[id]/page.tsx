@@ -73,10 +73,8 @@ export default async function ExhibitPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [exhibit, currentUser] = await Promise.all([
-    getExhibitByIdAny(id),
-    getCurrentUser(),
-  ]);
+  const currentUser = await getCurrentUser();
+  const exhibit = await getExhibitByIdAny(id, { viewerUserId: currentUser?.id ?? null });
   if (!exhibit) notFound();
 
   const authorUsername = exhibit.username || "john";

@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
-import { ARCHIVE_ANALYTICS, EXHIBITS, getExhibitById as getStaticExhibitById } from "@/data/archive";
+import { ARCHIVE_ANALYTICS, EXHIBITS } from "@/data/archive";
+import { POLITE_EXHIBITS } from "@/data/polite-archive";
 import type { ArchiveAnalytics, Exhibit, PublicUser, Severity, TriggerCategory } from "@/data/types";
 import { getSql } from "./db";
 import type { ValidatedDossierResult } from "./dossier-schema";
@@ -17,10 +18,25 @@ export interface UserDossierBundle {
   user: PublicUser;
   analytics: ArchiveAnalytics;
   exhibits: Exhibit[];
+  archivedExhibits?: Exhibit[];
 }
 
 // Local dev in-memory store fallback when DATABASE_URL is absent
-const localDossiers = new Map<string, { analytics: ArchiveAnalytics; exhibits: Exhibit[]; bio: string; displayName: string; accentHex: string }>();
+const localDossiers = new Map<string, {
+  userId: string;
+  analytics: ArchiveAnalytics;
+  exhibits: Exhibit[];
+  bio: string;
+  displayName: string;
+  accentHex: string;
+}>([["john", {
+  userId: "user_john",
+  analytics: structuredClone(ARCHIVE_ANALYTICS),
+  exhibits: getStaticJohnExhibits(),
+  bio: "Founding dossier. 536 verified angry outbursts across 12,053 AI coding messages on 3 computers in 2026.",
+  displayName: "JStar",
+  accentHex: "#C22B24",
+}]]);
 
 function mapExhibitRow(row: Record<string, unknown>): Exhibit {
   const termsRaw = row.terms_json;
@@ -48,6 +64,8 @@ function mapExhibitRow(row: Record<string, unknown>): Exhibit {
     provider: String(row.provider || "Other"),
     projectArea: String(row.project_area || "General"),
     severity: String(row.severity) as Severity,
+    polarity: String(row.polarity || "rage") === "polite" ? "polite" : "rage",
+    archived: Boolean(row.archived),
     trigger: String(row.trigger_category) as TriggerCategory,
     terms,
     quote: String(row.quote),
@@ -58,8 +76,10 @@ function mapExhibitRow(row: Record<string, unknown>): Exhibit {
 }
 
 function getStaticJohnExhibits(): Exhibit[] {
-  return EXHIBITS.map((ex) => ({
+  return [...EXHIBITS, ...POLITE_EXHIBITS].map((ex) => ({
     ...ex,
+    polarity: ex.polarity || "rage",
+    archived: false,
     username: "john",
     authorDisplayName: "JStar",
     authorAvatarUrl: "/jstar-duotone.jpg",
@@ -67,53 +87,52 @@ function getStaticJohnExhibits(): Exhibit[] {
   }));
 }
 
-function getStaticJohnProfile(): PublicUser {
+function getLocalUserDossier(username: string, includeArchived?: boolean): UserDossierBundle | null {
+  const local = localDossiers.get(username);
+  if (!local) return null;
+  const exhibits = local.exhibits.filter((ex) => !ex.archived);
   return {
-    id: "user_john",
-    username: "john",
-    displayName: "JStar",
-    bio: "Founding dossier. 536 verified angry outbursts across 12,053 AI coding messages on 3 computers in 2026.",
-    avatarUrl: "/jstar-duotone.jpg",
-    accentHex: "#C22B24",
-    createdAt: "2026-12-14T00:00:00Z",
-    hasDossier: true,
-    exhibitCount: EXHIBITS.length,
-    totalAngryEvents: ARCHIVE_ANALYTICS.totals.totalAngryEvents,
-    directInsultCount: ARCHIVE_ANALYTICS.totals.directInsultCount,
-    nuclearCount: ARCHIVE_ANALYTICS.totals.nuclearCount,
-    topModel: ARCHIVE_ANALYTICS.byModel[0]?.model || null,
+    user: {
+      id: local.userId,
+      username,
+      displayName: local.displayName,
+      bio: local.bio,
+      avatarUrl: username === "john" ? "/jstar-duotone.jpg" : null,
+      accentHex: local.accentHex,
+      createdAt: username === "john" ? "2026-12-14T00:00:00Z" : new Date().toISOString(),
+      hasDossier: local.exhibits.length > 0,
+      exhibitCount: exhibits.length,
+      politeCount: exhibits.filter((ex) => ex.polarity === "polite").length,
+      totalAngryEvents: local.analytics.totals.totalAngryEvents,
+      directInsultCount: local.analytics.totals.directInsultCount,
+      nuclearCount: local.analytics.totals.nuclearCount,
+      topModel: local.analytics.byModel[0]?.model || null,
+    },
+    analytics: local.analytics,
+    exhibits,
+    ...(includeArchived && { archivedExhibits: local.exhibits.filter((ex) => ex.archived) }),
   };
 }
 
-export async function getExhibitByIdAny(id: string): Promise<Exhibit | null> {
+export async function getExhibitByIdAny(
+  id: string,
+  options?: { viewerUserId?: string | null }
+): Promise<Exhibit | null> {
   const sql = await getSql();
   if (sql) {
     const rows = await sql`
       SELECT e.*, u.display_name, u.avatar_url, u.accent_hex
       FROM exhibits e
       JOIN users u ON u.id = e.user_id
-      WHERE e.id = ${id}
+      WHERE e.id = ${id} AND (e.archived = FALSE OR e.user_id = ${options?.viewerUserId ?? null})
       LIMIT 1
     `;
-    if (rows[0]) {
-      return mapExhibitRow(rows[0] as Record<string, unknown>);
-    }
+    return rows[0] ? mapExhibitRow(rows[0]) : null;
   }
 
   for (const d of localDossiers.values()) {
     const found = d.exhibits.find((e) => e.id === id);
-    if (found) return found;
-  }
-
-  const staticEx = getStaticExhibitById(id);
-  if (staticEx) {
-    return {
-      ...staticEx,
-      username: "john",
-      authorDisplayName: "JStar",
-      authorAvatarUrl: "/jstar-duotone.jpg",
-      authorAccentHex: "#C22B24",
-    };
+    if (found) return !found.archived || d.userId === options?.viewerUserId ? found : null;
   }
   return null;
 }
@@ -132,7 +151,10 @@ export async function getAdjacentExhibitsForUser(
   };
 }
 
-export async function getUserDossier(usernameRaw: string): Promise<UserDossierBundle | null> {
+export async function getUserDossier(
+  usernameRaw: string,
+  options?: { includeArchived?: boolean }
+): Promise<UserDossierBundle | null> {
   const username = usernameRaw.trim().toLowerCase();
   const sql = await getSql();
 
@@ -154,9 +176,11 @@ export async function getUserDossier(usernameRaw: string): Promise<UserDossierBu
       FROM exhibits e
       JOIN users u ON u.id = e.user_id
       WHERE e.user_id = ${String(u.id)}
+        AND (e.archived = FALSE OR ${options?.includeArchived === true})
       ORDER BY e.number ASC
     `;
-    const exhibits = exhibitRows.map((r) => mapExhibitRow(r as Record<string, unknown>));
+    const allExhibits = exhibitRows.map(mapExhibitRow);
+    const exhibits = allExhibits.filter((ex) => !ex.archived);
 
     const analytics = u.analytics_json
       ? (u.analytics_json as ArchiveAnalytics)
@@ -171,45 +195,24 @@ export async function getUserDossier(usernameRaw: string): Promise<UserDossierBu
       accentHex: String(u.accent_hex || "#C22B24"),
       createdAt:
         u.created_at instanceof Date ? u.created_at.toISOString() : String(u.created_at),
-      hasDossier: Boolean(u.analytics_json && exhibits.length > 0),
+      hasDossier: Boolean(u.analytics_json),
       exhibitCount: exhibits.length,
-      totalAngryEvents: Number(u.total_angry_events) || exhibits.length,
+      politeCount: exhibits.filter((ex) => ex.polarity === "polite").length,
+      totalAngryEvents: Number(u.total_angry_events) || 0,
       directInsultCount: Number(u.direct_insult_count) || 0,
       nuclearCount: Number(u.nuclear_count) || 0,
       topModel: analytics.byModel?.[0]?.model || null,
     };
 
-    return { user, analytics, exhibits };
-  }
-
-  if (username === "john") {
     return {
-      user: getStaticJohnProfile(),
-      analytics: ARCHIVE_ANALYTICS,
-      exhibits: getStaticJohnExhibits(),
+      user,
+      analytics,
+      exhibits,
+      ...(options?.includeArchived && { archivedExhibits: allExhibits.filter((ex) => ex.archived) }),
     };
   }
-  const local = localDossiers.get(username);
-  if (!local) return null;
-  return {
-    user: {
-      id: `local_${username}`,
-      username,
-      displayName: local.displayName,
-      bio: local.bio,
-      avatarUrl: null,
-      accentHex: local.accentHex,
-      createdAt: new Date().toISOString(),
-      hasDossier: local.exhibits.length > 0,
-      exhibitCount: local.exhibits.length,
-      totalAngryEvents: local.analytics.totals.totalAngryEvents,
-      directInsultCount: local.analytics.totals.directInsultCount,
-      nuclearCount: local.analytics.totals.nuclearCount,
-      topModel: local.analytics.byModel[0]?.model || null,
-    },
-    analytics: local.analytics,
-    exhibits: local.exhibits,
-  };
+
+  return getLocalUserDossier(username, options?.includeArchived);
 }
 
 export async function getGlobalFeedData(): Promise<{
@@ -219,6 +222,7 @@ export async function getGlobalFeedData(): Promise<{
   platformTotals: {
     dossiersCount: number;
     exhibitsCount: number;
+    politeCount: number;
     auditedOutbursts: number;
     nuclearCount: number;
   };
@@ -231,6 +235,7 @@ export async function getGlobalFeedData(): Promise<{
         SELECT e.*, u.display_name, u.avatar_url, u.accent_hex
         FROM exhibits e
         JOIN users u ON u.id = e.user_id
+        WHERE e.archived = FALSE
         ORDER BY e.created_at DESC, e.number ASC
         LIMIT 300
       `,
@@ -238,7 +243,9 @@ export async function getGlobalFeedData(): Promise<{
         SELECT
           u.id, u.username, u.display_name, u.bio, u.avatar_url, u.accent_hex, u.created_at,
           d.total_angry_events, d.direct_insult_count, d.nuclear_count, d.analytics_json,
-          (SELECT COUNT(*)::int FROM exhibits ex WHERE ex.user_id = u.id) AS exhibit_count
+          (SELECT COUNT(*)::int FROM exhibits ex WHERE ex.user_id = u.id AND ex.archived = FALSE) AS exhibit_count,
+          (SELECT COUNT(*)::int FROM exhibits ex
+           WHERE ex.user_id = u.id AND ex.archived = FALSE AND ex.polarity = 'polite') AS polite_count
         FROM users u
         JOIN user_dossiers d ON d.user_id = u.id
         ORDER BY d.updated_at DESC
@@ -246,7 +253,7 @@ export async function getGlobalFeedData(): Promise<{
       `,
     ]);
 
-    const exhibits = exhibitRows.map((r) => mapExhibitRow(r as Record<string, unknown>));
+    const exhibits = exhibitRows.map(mapExhibitRow);
     const dossiers: PublicUser[] = userRows.map((u) => {
       const analytics = u.analytics_json as ArchiveAnalytics | null;
       return {
@@ -260,6 +267,7 @@ export async function getGlobalFeedData(): Promise<{
           u.created_at instanceof Date ? u.created_at.toISOString() : String(u.created_at),
         hasDossier: true,
         exhibitCount: Number(u.exhibit_count) || 0,
+        politeCount: Number(u.polite_count) || 0,
         totalAngryEvents: Number(u.total_angry_events) || 0,
         directInsultCount: Number(u.direct_insult_count) || 0,
         nuclearCount: Number(u.nuclear_count) || 0,
@@ -270,25 +278,13 @@ export async function getGlobalFeedData(): Promise<{
     return buildGlobalRollups(exhibits, dossiers);
   }
 
-  const allExhibits: Exhibit[] = [...getStaticJohnExhibits()];
-  const dossiers: PublicUser[] = [getStaticJohnProfile()];
-  for (const [username, d] of localDossiers.entries()) {
-    allExhibits.unshift(...d.exhibits);
-    dossiers.unshift({
-      id: `local_${username}`,
-      username,
-      displayName: d.displayName,
-      bio: d.bio,
-      avatarUrl: null,
-      accentHex: d.accentHex,
-      createdAt: new Date().toISOString(),
-      hasDossier: true,
-      exhibitCount: d.exhibits.length,
-      totalAngryEvents: d.analytics.totals.totalAngryEvents,
-      directInsultCount: d.analytics.totals.directInsultCount,
-      nuclearCount: d.analytics.totals.nuclearCount,
-      topModel: d.analytics.byModel[0]?.model || null,
-    });
+  const allExhibits: Exhibit[] = [];
+  const dossiers: PublicUser[] = [];
+  for (const username of localDossiers.keys()) {
+    const dossier = getLocalUserDossier(username);
+    if (!dossier) continue;
+    allExhibits.unshift(...dossier.exhibits);
+    dossiers.unshift(dossier.user);
   }
   return buildGlobalRollups(allExhibits, dossiers);
 }
@@ -336,6 +332,7 @@ function buildGlobalRollups(exhibits: Exhibit[], dossiers: PublicUser[]) {
     platformTotals: {
       dossiersCount: dossiers.length,
       exhibitsCount: exhibits.length,
+      politeCount: exhibits.filter((ex) => ex.polarity === "polite").length,
       auditedOutbursts,
       nuclearCount,
     },
@@ -355,6 +352,8 @@ export async function publishUserDossier(params: {
   const batchTag = crypto.randomBytes(3).toString("hex");
   const preparedExhibits: Exhibit[] = validated.exhibits.map((ex, i) => ({
     ...ex,
+    polarity: ex.polarity || "rage",
+    archived: false,
     id: `${username}-${String(i + 1).padStart(2, "0")}-${batchTag}`,
     number: i + 1,
     username,
@@ -420,14 +419,14 @@ export async function publishUserDossier(params: {
               id, user_id, username, number, computer, source, creation_source,
               timestamp_utc, date_label, time_label, hour_local, model, provider,
               project_area, severity, trigger_category, terms_json, quote,
-              what_happened, input_style, featured
+              what_happened, input_style, featured, polarity, archived
             )
             VALUES (
               ${ex.id}, ${userId}, ${username}, ${ex.number}, ${ex.computer}, ${ex.source},
               ${ex.creationSource}, ${ex.timestampUtc}, ${ex.dateLabel}, ${ex.timeWatLabel},
               ${ex.hourWat}, ${ex.model}, ${ex.provider}, ${ex.projectArea}, ${ex.severity},
               ${ex.trigger}, ${JSON.stringify(ex.terms)}::jsonb, ${ex.quote},
-              ${ex.whatHappened}, ${ex.inputStyle}, ${Boolean(ex.featured)}
+              ${ex.whatHappened}, ${ex.inputStyle}, ${Boolean(ex.featured)}, ${ex.polarity}, FALSE
             )
           `
         )
@@ -438,6 +437,7 @@ export async function publishUserDossier(params: {
   }
 
   localDossiers.set(username, {
+    userId,
     analytics: validated.analytics,
     exhibits: preparedExhibits,
     bio: validated.bio,
@@ -473,14 +473,14 @@ export async function appendManualExhibit(params: {
         id, user_id, username, number, computer, source, creation_source,
         timestamp_utc, date_label, time_label, hour_local, model, provider,
         project_area, severity, trigger_category, terms_json, quote,
-        what_happened, input_style, featured
+        what_happened, input_style, featured, polarity, archived
       )
       VALUES (
         ${id}, ${userId}, ${username}, ${nextNum}, ${exhibit.computer}, ${exhibit.source},
         ${exhibit.creationSource}, ${exhibit.timestampUtc}, ${exhibit.dateLabel}, ${exhibit.timeWatLabel},
         ${exhibit.hourWat}, ${exhibit.model}, ${exhibit.provider}, ${exhibit.projectArea}, ${exhibit.severity},
         ${exhibit.trigger}, ${JSON.stringify(exhibit.terms)}::jsonb, ${exhibit.quote},
-        ${exhibit.whatHappened}, ${exhibit.inputStyle}, ${Boolean(exhibit.featured)}
+        ${exhibit.whatHappened}, ${exhibit.inputStyle}, ${Boolean(exhibit.featured)}, ${exhibit.polarity || "rage"}, FALSE
       )
     `;
 
@@ -492,26 +492,27 @@ export async function appendManualExhibit(params: {
       LIMIT 1
     `;
 
-    const isDirect = exhibit.severity === "direct_insult" || exhibit.severity === "nuclear";
-    const isNuclear = exhibit.severity === "nuclear";
+    const rageIncrement = exhibit.polarity === "polite" ? 0 : 1;
+    const isNuclear = rageIncrement === 1 && exhibit.severity === "nuclear";
+    const isDirect = isNuclear || (rageIncrement === 1 && exhibit.severity === "direct_insult");
     const ymd = exhibit.timestampUtc.slice(0, 10);
 
     if (existingDossier.length === 0) {
       const fresh = buildEmptyAnalytics();
       fresh.dateRange = { first: ymd, last: ymd };
-      fresh.totals.totalAngryEvents = 1;
+      fresh.totals.totalAngryEvents = rageIncrement;
       fresh.totals.totalHumanMessages = 1;
       fresh.totals.totalThreadsAndSessions = 1;
       fresh.totals.directInsultCount = isDirect ? 1 : 0;
       fresh.totals.nuclearCount = isNuclear ? 1 : 0;
       fresh.totals.computersScanned = 1;
       fresh.totals.computersTotal = 1;
-      fresh.byHourWat[exhibit.hourWat] = 1;
+      fresh.byHourWat[exhibit.hourWat] = rageIncrement;
       fresh.byModel = [
         {
           model: exhibit.model,
           provider: exhibit.provider,
-          angryCount: 1,
+          angryCount: rageIncrement,
           directInsultCount: isDirect ? 1 : 0,
           totalMessages: 1,
           signatureSin: exhibit.trigger,
@@ -533,7 +534,7 @@ export async function appendManualExhibit(params: {
           date_first, date_last, analytics_json, updated_at
         )
         VALUES (
-          ${userId}, 1, 1, 1,
+          ${userId}, 1, 1, ${rageIncrement},
           ${isDirect ? 1 : 0}, ${isNuclear ? 1 : 0}, 1,
           ${ymd}, ${ymd}, ${JSON.stringify(fresh)}::jsonb, NOW()
         )
@@ -541,7 +542,7 @@ export async function appendManualExhibit(params: {
     } else {
       const row = existingDossier[0];
       const analytics = (row.analytics_json as ArchiveAnalytics) || buildEmptyAnalytics();
-      analytics.totals.totalAngryEvents = (Number(row.total_angry_events) || 0) + 1;
+      analytics.totals.totalAngryEvents = (Number(row.total_angry_events) || 0) + rageIncrement;
       analytics.totals.directInsultCount =
         (Number(row.direct_insult_count) || 0) + (isDirect ? 1 : 0);
       analytics.totals.nuclearCount =
@@ -555,17 +556,17 @@ export async function appendManualExhibit(params: {
         last: ymd,
       };
       if (Array.isArray(analytics.byHourWat) && analytics.byHourWat.length === 24) {
-        analytics.byHourWat[exhibit.hourWat] = (analytics.byHourWat[exhibit.hourWat] || 0) + 1;
+        analytics.byHourWat[exhibit.hourWat] = (analytics.byHourWat[exhibit.hourWat] || 0) + rageIncrement;
       }
       const existingModel = analytics.byModel.find((m) => m.model === exhibit.model);
       if (existingModel) {
-        existingModel.angryCount += 1;
+        existingModel.angryCount += rageIncrement;
         if (isDirect) existingModel.directInsultCount += 1;
       } else {
         analytics.byModel.push({
           model: exhibit.model,
           provider: exhibit.provider,
-          angryCount: 1,
+          angryCount: rageIncrement,
           directInsultCount: isDirect ? 1 : 0,
           totalMessages: 1,
           signatureSin: exhibit.trigger,
@@ -595,6 +596,7 @@ export async function appendManualExhibit(params: {
 
   // Local dev fallback
   const existing = localDossiers.get(username) || {
+    userId,
     analytics: buildEmptyAnalytics(),
     exhibits: [],
     bio: "",
@@ -605,6 +607,8 @@ export async function appendManualExhibit(params: {
   const id = `${username}-${String(nextNum).padStart(2, "0")}-${suffix}`;
   existing.exhibits.push({
     ...exhibit,
+    polarity: exhibit.polarity || "rage",
+    archived: false,
     id,
     number: nextNum,
     username,
@@ -612,9 +616,78 @@ export async function appendManualExhibit(params: {
     authorAvatarUrl: null,
     authorAccentHex: accentHex,
   });
-  existing.analytics.totals.totalAngryEvents = existing.exhibits.length;
+  if (exhibit.polarity !== "polite") existing.analytics.totals.totalAngryEvents += 1;
   localDossiers.set(username, existing);
   return { id, number: nextNum, username };
+}
+
+type ExhibitPatch = Partial<Pick<Exhibit,
+  "quote" | "whatHappened" | "model" | "provider" | "severity" | "trigger" |
+  "polarity" | "projectArea" | "terms"
+>>;
+
+type ExhibitMutationResult =
+  | { ok: true; exhibit: Exhibit }
+  | { ok: false; status: 403 | 404; error: string };
+
+export async function updateUserExhibit(params: {
+  userId: string;
+  exhibitId: string;
+  patch: ExhibitPatch;
+}): Promise<ExhibitMutationResult> {
+  return mutateOwnedExhibit(params.userId, params.exhibitId, params.patch);
+}
+
+export async function setExhibitArchived(
+  params: { userId: string; exhibitId: string; archived: boolean },
+  patch?: ExhibitPatch
+): Promise<ExhibitMutationResult> {
+  // Apply edits and visibility together when a request changes both.
+  return mutateOwnedExhibit(params.userId, params.exhibitId, { ...patch, archived: params.archived });
+}
+
+async function mutateOwnedExhibit(
+  userId: string,
+  exhibitId: string,
+  patch: ExhibitPatch & { archived?: boolean }
+): Promise<ExhibitMutationResult> {
+  const forbidden = { ok: false, status: 403, error: "You can only edit your own exhibits." } as const;
+  const notFound = { ok: false, status: 404, error: "Exhibit not found." } as const;
+  const sql = await getSql();
+
+  if (sql) {
+    const rows = await sql`
+      UPDATE exhibits e
+      SET quote = COALESCE(${patch.quote ?? null}, e.quote),
+          what_happened = COALESCE(${patch.whatHappened ?? null}, e.what_happened),
+          model = COALESCE(${patch.model ?? null}, e.model),
+          provider = COALESCE(${patch.provider ?? null}, e.provider),
+          severity = COALESCE(${patch.severity ?? null}, e.severity),
+          trigger_category = COALESCE(${patch.trigger ?? null}, e.trigger_category),
+          polarity = COALESCE(${patch.polarity ?? null}, e.polarity),
+          project_area = COALESCE(${patch.projectArea ?? null}, e.project_area),
+          terms_json = COALESCE(${patch.terms === undefined ? null : JSON.stringify(patch.terms)}::jsonb, e.terms_json),
+          archived = COALESCE(${patch.archived ?? null}, e.archived)
+      FROM users u
+      WHERE e.id = ${exhibitId} AND e.user_id = ${userId} AND u.id = e.user_id
+      RETURNING e.*, u.display_name, u.avatar_url, u.accent_hex
+    `;
+    if (rows[0]) return { ok: true, exhibit: mapExhibitRow(rows[0]) };
+
+    const existing = await sql`SELECT 1 FROM exhibits WHERE id = ${exhibitId}`;
+    return existing.length ? forbidden : notFound;
+  }
+
+  for (const dossier of localDossiers.values()) {
+    const index = dossier.exhibits.findIndex((ex) => ex.id === exhibitId);
+    if (index < 0) continue;
+    if (dossier.userId !== userId) return forbidden;
+    const changes = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
+    const exhibit = { ...dossier.exhibits[index], ...changes };
+    dossier.exhibits[index] = exhibit;
+    return { ok: true, exhibit };
+  }
+  return notFound;
 }
 
 export async function getAllPublicUsernamesAndExhibitIds(): Promise<{
@@ -625,7 +698,7 @@ export async function getAllPublicUsernamesAndExhibitIds(): Promise<{
   if (sql) {
     const [uRows, eRows] = await Promise.all([
       sql`SELECT username FROM users ORDER BY created_at DESC LIMIT 500`,
-      sql`SELECT id, timestamp_utc, severity, featured FROM exhibits ORDER BY created_at DESC LIMIT 2000`,
+      sql`SELECT id, timestamp_utc, severity, featured FROM exhibits WHERE archived = FALSE ORDER BY created_at DESC LIMIT 2000`,
     ]);
     return {
       usernames: uRows.map((r) => String(r.username)),
@@ -638,8 +711,8 @@ export async function getAllPublicUsernamesAndExhibitIds(): Promise<{
     };
   }
   return {
-    usernames: ["john", ...Array.from(localDossiers.keys())],
-    exhibits: EXHIBITS.map((e) => ({
+    usernames: Array.from(localDossiers.keys()),
+    exhibits: Array.from(localDossiers.values()).flatMap((d) => d.exhibits).filter((e) => !e.archived).map((e) => ({
       id: e.id,
       timestampUtc: e.timestampUtc,
       severity: e.severity,

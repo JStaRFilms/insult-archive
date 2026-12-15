@@ -12,6 +12,8 @@ import {
   ChevronUp,
   Copy,
   FileJson,
+  Flame,
+  HeartHandshake,
   Lock,
   PenLine,
   ShieldCheck,
@@ -19,12 +21,19 @@ import {
   Upload,
 } from "lucide-react";
 import {
+  POLITE_TRIGGER_CATEGORIES,
   TRIGGER_CATEGORIES,
   type AuthSessionUser,
+  type Polarity,
   type Severity,
   type TriggerCategory,
 } from "@/data/types";
-import { AGENT_EXPORT_PROMPT, SAMPLE_DOSSIER_JSON } from "@/lib/agent-prompt";
+import {
+  AGENT_EXPORT_PROMPT,
+  COMBINED_AGENT_EXPORT_PROMPT,
+  POLITE_AGENT_EXPORT_PROMPT,
+  SAMPLE_DOSSIER_JSON,
+} from "@/lib/agent-prompt";
 import { DeviceIdentity, getOrCreateBrowserDeviceIdentity } from "@/lib/device-tag";
 import type { RedactionSummary } from "@/lib/dossier-schema";
 import { AvatarUploader } from "./AvatarUploader";
@@ -79,6 +88,13 @@ const SEVERITY_OPTIONS: Array<{ value: Severity; label: string }> = [
   { value: "scolding", label: "Scolding" },
 ];
 
+const POLITE_SEVERITY_OPTIONS: Array<{ value: Severity; label: string }> = [
+  { value: "roast", label: "Pure Glaze" },
+  { value: "direct_insult", label: "Down Bad" },
+  { value: "nuclear", label: "On My Knees" },
+  { value: "scolding", label: "Too Polite" },
+];
+
 export function UploadStudioClient({
   currentUser: initialUser,
   domain = "insult.jstarstudios.com",
@@ -95,6 +111,7 @@ export function UploadStudioClient({
   const [uploadMode, setUploadMode] = useState<"manual" | "json">("manual");
 
   // Manual post composer state (3 mandatory + collapsible optional drawer)
+  const [mPolarity, setMPolarity] = useState<Polarity>("rage");
   const [mQuote, setMQuote] = useState("");
   const [mModel, setMModel] = useState("");
   const [mWhatHappened, setMWhatHappened] = useState("");
@@ -110,6 +127,7 @@ export function UploadStudioClient({
   const [mError, setMError] = useState<string | null>(null);
 
   // AI JSON Import state
+  const [promptKind, setPromptKind] = useState<"rage" | "polite" | "both">("both");
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [showPromptText, setShowPromptText] = useState(false);
   const [showPasteBox, setShowPasteBox] = useState(false);
@@ -131,11 +149,38 @@ export function UploadStudioClient({
 
   useEffect(() => {
     setDevice(getOrCreateBrowserDeviceIdentity());
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("side") === "blue" || params.get("polarity") === "polite") {
+      setMPolarity("polite");
+      setMTrigger("Desperate Begging & Pleading");
+      setPromptKind("polite");
+    }
   }, []);
+
+  useEffect(() => {
+    const isBlueTheme =
+      (uploadMode === "manual" && mPolarity === "polite") ||
+      (uploadMode === "json" && promptKind === "polite");
+    if (isBlueTheme) {
+      document.documentElement.setAttribute("data-polarity", "polite");
+    } else {
+      document.documentElement.removeAttribute("data-polarity");
+    }
+    return () => {
+      document.documentElement.removeAttribute("data-polarity");
+    };
+  }, [uploadMode, mPolarity, promptKind]);
+
+  const activePromptText =
+    promptKind === "polite"
+      ? POLITE_AGENT_EXPORT_PROMPT
+      : promptKind === "both"
+      ? COMBINED_AGENT_EXPORT_PROMPT
+      : AGENT_EXPORT_PROMPT;
 
   async function copyPrompt() {
     try {
-      await navigator.clipboard.writeText(AGENT_EXPORT_PROMPT);
+      await navigator.clipboard.writeText(activePromptText);
       setCopiedPrompt(true);
       setTimeout(() => setCopiedPrompt(false), 2500);
     } catch {
@@ -240,6 +285,7 @@ export function UploadStudioClient({
           model: mModel,
           whatHappened: mWhatHappened,
           severity: mSeverity,
+          polarity: mPolarity,
           trigger: mTrigger,
           source: mSource || undefined,
           computer: mComputer || undefined,
@@ -308,10 +354,12 @@ export function UploadStudioClient({
       {/* Compact, clean header */}
       <section className="pt-5 pb-4 sm:pt-7">
         <h1 className="font-display text-2xl font-bold tracking-[-0.025em] sm:text-4xl">
-          Drop a Roast
+          {mPolarity === "polite" && uploadMode === "manual"
+            ? "Drop a Beg / Glaze Receipt"
+            : "Drop a Receipt"}
         </h1>
         <p className="mt-1 text-sm" style={{ color: "var(--color-ink-muted)" }}>
-          Post one right now, or bulk-import up to 100 from your AI chat history.
+          Post a Red (Rage) or Blue (Abnormally Polite / Begging) receipt, or bulk-import both sides from your AI history.
         </p>
 
         {/* Signed-in compact profile & red-tone photo bar */}
@@ -407,6 +455,46 @@ export function UploadStudioClient({
           }}
         >
           <form onSubmit={handleManualSubmit} className="flex flex-col gap-5">
+            {/* Side Picker: Red (Rage) vs Blue (Beg & Love) */}
+            <div
+              className="grid grid-cols-2 gap-1 rounded-[4px] p-1"
+              style={{
+                backgroundColor: "var(--color-ground)",
+                border: "1px solid var(--color-border)",
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setMPolarity("rage");
+                  setMTrigger("Shortcuts & Broken Promises");
+                }}
+                className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-[3px] font-mono text-[11px] font-bold uppercase tracking-[0.05em]"
+                style={{
+                  backgroundColor: mPolarity === "rage" ? "#C22B24" : "transparent",
+                  color: mPolarity === "rage" ? "#FAF6F0" : "var(--color-ink-muted)",
+                }}
+              >
+                <Flame className="h-3.5 w-3.5" />
+                <span>Red · Rage / Roast</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMPolarity("polite");
+                  setMTrigger("Desperate Begging & Pleading");
+                }}
+                className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-[3px] font-mono text-[11px] font-bold uppercase tracking-[0.05em]"
+                style={{
+                  backgroundColor: mPolarity === "polite" ? "#1B4FD8" : "transparent",
+                  color: mPolarity === "polite" ? "#F7FAFF" : "var(--color-ink-muted)",
+                }}
+              >
+                <HeartHandshake className="h-3.5 w-3.5" />
+                <span>Blue · Beg &amp; Love</span>
+              </button>
+            </div>
+
             {/* 1. Quote (Mandatory) */}
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between">
@@ -429,7 +517,11 @@ export function UploadStudioClient({
                 rows={4}
                 value={mQuote}
                 onChange={(e) => setMQuote(e.target.value)}
-                placeholder='“Bro, what the actual hell? This is so disgusting. I told you to generate them, I didn’t tell you to make them with SVGs. You’re making me run mad.”'
+                placeholder={
+                  mPolarity === "polite"
+                    ? '“Please I beg you sir, oh my God thank you so much I literally love you right now.”'
+                    : '“Bro, what the actual hell? This is so disgusting. I told you to generate them, I didn’t tell you to make them with SVGs. You’re making me run mad.”'
+                }
                 className="w-full resize-none rounded-[4px] p-3.5 text-[15px] leading-relaxed outline-none transition-colors focus:border-[var(--color-accent)]"
                 style={{
                   backgroundColor: "var(--color-ground)",
@@ -491,12 +583,13 @@ export function UploadStudioClient({
 
             {/* 3. What happened (Mandatory) */}
             <div className="flex flex-col gap-1.5">
-              <label
+                <label
                 htmlFor="roast-context"
                 className="text-xs font-semibold"
                 style={{ color: "var(--color-ink)" }}
               >
-                Why did you snap? <span style={{ color: "var(--color-accent)" }}>*</span>
+                {mPolarity === "polite" ? "Why did you beg / glaze it?" : "Why did you snap?"}{" "}
+                <span style={{ color: "var(--color-accent)" }}>*</span>
               </label>
               <input
                 id="roast-context"
@@ -506,7 +599,11 @@ export function UploadStudioClient({
                 maxLength={320}
                 value={mWhatHappened}
                 onChange={(e) => setMWhatHappened(e.target.value)}
-                placeholder="e.g. Hand-coded flat SVG graphics instead of actually generating 3D flyers…"
+                placeholder={
+                  mPolarity === "polite"
+                    ? "e.g. Begged it politely to stop running out of RAM and thanked it like a monarch…"
+                    : "e.g. Hand-coded flat SVG graphics instead of actually generating 3D flyers…"
+                }
                 className="h-11 rounded-[4px] px-3.5 text-sm outline-none transition-colors focus:border-[var(--color-accent)]"
                 style={{
                   backgroundColor: "var(--color-ground)",
@@ -516,13 +613,13 @@ export function UploadStudioClient({
               />
             </div>
 
-            {/* Severity pill bar (1-tap, super clean) */}
+            {/* Severity / Glaze level pill bar */}
             <div className="flex flex-col gap-2">
               <span className="text-xs font-semibold" style={{ color: "var(--color-ink-muted)" }}>
-                Heat level
+                {mPolarity === "polite" ? "Politeness / Begging level" : "Heat level"}
               </span>
               <div className="grid grid-cols-4 gap-1.5">
-                {SEVERITY_OPTIONS.map((opt) => {
+                {(mPolarity === "polite" ? POLITE_SEVERITY_OPTIONS : SEVERITY_OPTIONS).map((opt) => {
                   const active = mSeverity === opt.value;
                   return (
                     <button
@@ -624,11 +721,13 @@ export function UploadStudioClient({
                         color: "var(--color-ink)",
                       }}
                     >
-                      {TRIGGER_CATEGORIES.map((cat) => (
-                        <option key={cat} value={cat}>
-                          {cat}
-                        </option>
-                      ))}
+                      {(mPolarity === "polite" ? POLITE_TRIGGER_CATEGORIES : TRIGGER_CATEGORIES).map(
+                        (cat) => (
+                          <option key={cat} value={cat}>
+                            {cat}
+                          </option>
+                        )
+                      )}
                     </select>
                   </label>
 
@@ -766,6 +865,45 @@ export function UploadStudioClient({
               </div>
             </div>
 
+            {/* 3-way Prompt Selector: Both Sides / Red Rage / Blue Beg & Love */}
+            <div
+              className="grid grid-cols-3 gap-1 rounded-[4px] p-1"
+              style={{
+                backgroundColor: "var(--color-ground)",
+                border: "1px solid var(--color-border)",
+              }}
+            >
+              {(
+                [
+                  ["both", "Both Sides"],
+                  ["rage", "Red · Rage"],
+                  ["polite", "Blue · Beg & Love"],
+                ] as const
+              ).map(([kind, label]) => (
+                <button
+                  key={kind}
+                  type="button"
+                  onClick={() => {
+                    setPromptKind(kind);
+                    setCopiedPrompt(false);
+                  }}
+                  className="cursor-pointer rounded-[3px] py-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.05em]"
+                  style={{
+                    backgroundColor:
+                      promptKind === kind
+                        ? kind === "polite"
+                          ? "#1B4FD8"
+                          : "var(--color-accent)"
+                        : "transparent",
+                    color:
+                      promptKind === kind ? "#FAF6F0" : "var(--color-ink-muted)",
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -826,7 +964,7 @@ export function UploadStudioClient({
                   color: "var(--color-ink)",
                 }}
               >
-                {AGENT_EXPORT_PROMPT}
+                {activePromptText}
               </pre>
             )}
           </section>

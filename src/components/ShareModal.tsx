@@ -19,6 +19,10 @@ export function ShareModal({
   const [canNativeShare, setCanNativeShare] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
 
+  const isPolite = (exhibit as Exhibit & { polarity?: string }).polarity === "polite";
+  const cardAccent = isPolite ? "#1B4FD8" : "#C22B24";
+  const cardBg = isPolite ? "#F1F4FA" : "#F3F0EA";
+  const cardOuter = isPolite ? "#E4E9F2" : "#E8E4DC";
   const origin =
     typeof window !== "undefined"
       ? window.location.origin
@@ -197,21 +201,21 @@ export function ShareModal({
                 ? "relative aspect-[4/5] w-full max-w-[260px] overflow-hidden sm:max-w-[300px]"
                 : "relative aspect-[1200/630] w-full overflow-hidden"
             }
-            style={{ backgroundColor: "#E8E4DC" }}
+            style={{ backgroundColor: cardOuter }}
           >
             {!imgLoaded && (
               <div
                 className="absolute inset-0 flex flex-col justify-between p-3.5 sm:p-5"
                 style={{
-                  backgroundColor: "#F3F0EA",
-                  border: "2px solid #C22B24",
+                  backgroundColor: cardBg,
+                  border: `2px solid ${cardAccent}`,
                   color: "#1C1715",
                 }}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span
                     className="px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-[0.08em] sm:text-[10px]"
-                    style={{ backgroundColor: "#C22B24", color: "#FAF6F0" }}
+                    style={{ backgroundColor: cardAccent, color: "#FAF6F0" }}
                   >
                     EXHIBIT #{exhibitNo}
                   </span>
@@ -228,7 +232,7 @@ export function ShareModal({
                 </p>
                 <div
                   className="flex items-center justify-between font-mono text-[9px] uppercase sm:text-[10px]"
-                  style={{ color: "#C22B24" }}
+                  style={{ color: cardAccent }}
                 >
                   <span>{exhibit.model}</span>
                   <span>{exhibit.dateLabel}</span>

@@ -3,13 +3,17 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  Archive,
+  ArchiveRestore,
   ArrowLeft,
   ArrowUpRight,
   BarChart3,
   ChevronDown,
   ChevronUp,
   Flame,
+  HeartHandshake,
   MessageSquare,
+  Pencil,
   Plus,
   Search,
   Share2,
@@ -23,9 +27,17 @@ import {
   DeviceIdentity,
   getOrCreateBrowserDeviceIdentity,
 } from "@/lib/device-tag";
+import {
+  getContextPrefix,
+  getReactionLabels,
+  getSeverityDisplay,
+  isPoliteExhibit,
+  type UiPolarity,
+} from "@/lib/polarity-ui";
 import type { ExhibitSocialSummary, ReactionKey } from "@/lib/social-store";
 import { Barcode } from "./Barcode";
 import { ExhibitSocialPanel } from "./ExhibitSocialPanel";
+import { OwnerExhibitModal } from "./OwnerExhibitModal";
 import { ShareModal } from "./ShareModal";
 import { TelemetrySection } from "./TelemetrySection";
 import { TopNav } from "./TopNav";
@@ -40,15 +52,9 @@ function friendlyComputer(c: Exhibit["computer"]): string {
   return c || "Workstation";
 }
 
-function severityMeta(sev: Severity): { label: string; solid?: boolean; accent?: boolean; amber?: boolean } {
-  if (sev === "nuclear") return { label: "NUCLEAR", solid: true };
-  if (sev === "direct_insult") return { label: "DIRECT INSULT", accent: true };
-  if (sev === "roast") return { label: "ROAST", amber: true };
-  return { label: "SCOLDING" };
-}
-
 export function ArchiveClient({
-  exhibits,
+  exhibits: initialExhibits,
+  archivedExhibits: initialArchivedExhibits = [],
   analytics,
   initialSummaries,
   persistenceMode: _persistenceMode,
@@ -56,29 +62,38 @@ export function ArchiveClient({
   currentUser,
 }: {
   exhibits: Exhibit[];
+  archivedExhibits?: Exhibit[];
   analytics: ArchiveAnalytics;
   initialSummaries: Record<string, ExhibitSocialSummary>;
   persistenceMode?: "neon-postgres" | "local-file" | "memory";
   profile?: PublicUser;
   currentUser?: AuthSessionUser | null;
 }) {
+  const [exhibits, setExhibits] = useState<Exhibit[]>(initialExhibits);
+  const [archivedList, setArchivedList] = useState<Exhibit[]>(initialArchivedExhibits);
+  const [polarity, setPolarity] = useState<UiPolarity>("rage");
   const isOwner = Boolean(currentUser && profile && currentUser.username === profile.username);
   const profileUsername = profile?.username || "john";
   const profileDisplayName = profile?.displayName || "JStar";
   const [liveAvatarUrl, setLiveAvatarUrl] = useState<string | null>(
     profile ? profile.avatarUrl : "/jstar-duotone.jpg"
   );
-  const profileAvatar = liveAvatarUrl;
-  const profileAccent = profile?.accentHex || "#C22B24";
+  const isBlue = polarity === "polite";
+  const profileAvatar =
+    isBlue && profileUsername === "john" && liveAvatarUrl === "/jstar-duotone.jpg"
+      ? "/jstar-duotone-blue.jpg"
+      : liveAvatarUrl;
+  const profileAccent = isBlue ? "#1B4FD8" : profile?.accentHex || "#C22B24";
   const profileBio =
     profile?.bio ||
     "Every time I completely lost my patience and cooked an AI model. Scroll the receipts, vote if it was deserved, drop comments, and export shareable PNG cards.";
   const profileInitials = profileDisplayName.slice(0, 2).toUpperCase();
   const [device, setDevice] = useState<DeviceIdentity | null>(null);
-  const [activeView, setActiveView] = useState<"feed" | "stats" | "shame">("feed");
+  const [activeView, setActiveView] = useState<"feed" | "stats" | "shame" | "archived">("feed");
   const [summaries, setSummaries] = useState<Record<string, ExhibitSocialSummary>>(initialSummaries);
   const [myReactionsMap, setMyReactionsMap] = useState<Record<string, ReactionKey[]>>({});
   const [shareExhibit, setShareExhibit] = useState<Exhibit | null>(null);
+  const [editingExhibit, setEditingExhibit] = useState<Exhibit | null>(null);
   const [expandedCommentId, setExpandedCommentId] = useState<string | null>(null);
 
   // Filters & sorting
@@ -91,7 +106,19 @@ export function ArchiveClient({
   const [showFilters, setShowFilters] = useState(false);
 
   useEffect(() => {
+    setExhibits(initialExhibits);
+  }, [initialExhibits]);
+
+  useEffect(() => {
+    setArchivedList(initialArchivedExhibits);
+  }, [initialArchivedExhibits]);
+
+  useEffect(() => {
     setDevice(getOrCreateBrowserDeviceIdentity());
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("side") === "blue" || params.get("polarity") === "polite") {
+      setPolarity("polite");
+    }
     const hash = window.location.hash;
     if (hash === "#telemetry" || hash === "#vocabulary") {
       setActiveView("stats");
@@ -104,6 +131,64 @@ export function ArchiveClient({
       });
     }
   }, []);
+
+  useEffect(() => {
+    if (polarity === "polite") {
+      document.documentElement.setAttribute("data-polarity", "polite");
+    } else {
+      document.documentElement.removeAttribute("data-polarity");
+    }
+    return () => {
+      document.documentElement.removeAttribute("data-polarity");
+    };
+  }, [polarity]);
+
+  const rageExhibits = useMemo(() => exhibits.filter((e) => !isPoliteExhibit(e)), [exhibits]);
+  const politeExhibits = useMemo(() => exhibits.filter((e) => isPoliteExhibit(e)), [exhibits]);
+  const sideExhibits = isBlue ? politeExhibits : rageExhibits;
+
+  const sideByModel = useMemo(() => {
+    if (!isBlue) return analytics.byModel;
+    const map = new Map<string, { model: string; provider: string; angryCount: number; directInsultCount: number; totalMessages: number; signatureSin: string }>();
+    for (const ex of politeExhibits) {
+      const cur = map.get(ex.model) || {
+        model: ex.model,
+        provider: ex.provider,
+        angryCount: 0,
+        directInsultCount: 0,
+        totalMessages: 0,
+        signatureSin: ex.trigger,
+      };
+      cur.angryCount += 1;
+      if (ex.severity === "nuclear" || ex.severity === "direct_insult") {
+        cur.directInsultCount += 1;
+      }
+      map.set(ex.model, cur);
+    }
+    return Array.from(map.values()).sort((a, b) => b.angryCount - a.angryCount);
+  }, [isBlue, analytics.byModel, politeExhibits]);
+
+  async function quickArchiveToggle(ex: Exhibit, nextArchived: boolean) {
+    try {
+      const res = await fetch(`/api/exhibit/${encodeURIComponent(ex.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ archived: nextArchived }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.exhibit) return;
+      const updated = data.exhibit as Exhibit;
+      if (nextArchived) {
+        setExhibits((prev) => prev.filter((item) => item.id !== ex.id));
+        setArchivedList((prev) => [updated, ...prev.filter((item) => item.id !== ex.id)]);
+      } else {
+        setArchivedList((prev) => prev.filter((item) => item.id !== ex.id));
+        setExhibits((prev) => [updated, ...prev.filter((item) => item.id !== ex.id)]);
+      }
+    } catch {
+      // ignore
+    }
+  }
 
   // Refresh live counts + this device's active single-choice verdicts once device tag is ready
   useEffect(() => {
@@ -177,13 +262,13 @@ export function ArchiveClient({
   }
 
   const allModels = useMemo(
-    () => Array.from(new Set(exhibits.map((e) => e.model))),
-    [exhibits]
+    () => Array.from(new Set(sideExhibits.map((e) => e.model))),
+    [sideExhibits]
   );
 
   const filteredExhibits = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = exhibits.filter((e) => {
+    const list = sideExhibits.filter((e) => {
       if (severityFilter !== "all" && e.severity !== severityFilter) return false;
       if (modelFilter !== "all" && e.model !== modelFilter) return false;
       if (computerFilter !== "all" && e.computer !== computerFilter) return false;
@@ -213,7 +298,7 @@ export function ArchiveClient({
         s === "nuclear" ? 0 : s === "direct_insult" ? 1 : s === "roast" ? 2 : 3;
       return weight(a.severity) - weight(b.severity) || a.number - b.number;
     });
-  }, [exhibits, query, severityFilter, modelFilter, computerFilter, triggerFilter, sortBy, summaries]);
+  }, [sideExhibits, query, severityFilter, modelFilter, computerFilter, triggerFilter, sortBy, summaries]);
 
   const hasActiveFilters =
     Boolean(query) ||
@@ -230,22 +315,25 @@ export function ArchiveClient({
     setTriggerFilter("all");
   }
 
-  const switchView = useCallback((nextView: "feed" | "stats" | "shame", anchorId?: string) => {
-    setActiveView(nextView);
-    if (!anchorId) return;
-    requestAnimationFrame(() => {
+  const switchView = useCallback(
+    (nextView: "feed" | "stats" | "shame" | "archived", anchorId?: string) => {
+      setActiveView(nextView);
+      if (!anchorId) return;
       requestAnimationFrame(() => {
-        if (anchorId === "top") {
-          window.scrollTo({ top: 0, behavior: "smooth" });
-          return;
-        }
-        document.getElementById(anchorId)?.scrollIntoView({
-          behavior: "smooth",
-          block: "start",
+        requestAnimationFrame(() => {
+          if (anchorId === "top") {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+            return;
+          }
+          document.getElementById(anchorId)?.scrollIntoView({
+            behavior: "smooth",
+            block: "start",
+          });
         });
       });
-    });
-  }, []);
+    },
+    []
+  );
 
   function jumpToFeedWithFilter(fn: () => void) {
     clearFilters();
@@ -254,7 +342,7 @@ export function ArchiveClient({
   }
 
   function openRandomRoast() {
-    const pool = filteredExhibits.length > 0 ? filteredExhibits : exhibits;
+    const pool = filteredExhibits.length > 0 ? filteredExhibits : sideExhibits;
     const candidates =
       shareExhibit && pool.length > 1
         ? pool.filter((e) => e.id !== shareExhibit.id)
@@ -274,7 +362,8 @@ export function ArchiveClient({
       : peakHour === 12
       ? "12 PM"
       : `${peakHour - 12} PM`;
-  const topModel = analytics.byModel[0];
+  const topModel = sideByModel[0];
+  const reactionLabels = getReactionLabels(polarity);
   const { totalLiveComments, totalLiveVotes } = useMemo(() => {
     let comments = 0;
     let votes = 0;
@@ -351,6 +440,46 @@ export function ArchiveClient({
           borderBottom: "1px solid var(--color-border)",
         }}
       >
+        {/* Mobile Red vs Blue Side Switcher */}
+        <div
+          className="mb-3 grid grid-cols-2 gap-1 rounded-[3px] p-1"
+          style={{
+            backgroundColor: "var(--color-ground)",
+            border: "1px solid var(--color-border)",
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setPolarity("rage");
+              clearFilters();
+            }}
+            className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[2px] py-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.06em]"
+            style={{
+              backgroundColor: !isBlue ? "#C22B24" : "transparent",
+              color: !isBlue ? "#FAF6F0" : "var(--color-ink-muted)",
+            }}
+          >
+            <Flame className="h-3.5 w-3.5" />
+            <span>Rage ({rageExhibits.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPolarity("polite");
+              clearFilters();
+            }}
+            className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[2px] py-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.06em]"
+            style={{
+              backgroundColor: isBlue ? "#1B4FD8" : "transparent",
+              color: isBlue ? "#F7FAFF" : "var(--color-ink-muted)",
+            }}
+          >
+            <HeartHandshake className="h-3.5 w-3.5" />
+            <span>Beg &amp; Love ({politeExhibits.length})</span>
+          </button>
+        </div>
+
         <div className="flex items-center gap-3.5">
           {/* Profile Avatar / Duotone Portrait with hits count framed cleanly around it */}
           <div className="relative shrink-0">
@@ -440,7 +569,7 @@ export function ArchiveClient({
 
         {/* Native-feeling segmented app tab bar right below profile */}
         <div
-          className="mt-4 grid grid-cols-3 gap-1 rounded-[3px] p-1"
+          className={`mt-4 grid gap-1 rounded-[3px] p-1 ${isOwner ? "grid-cols-4" : "grid-cols-3"}`}
           style={{
             backgroundColor: "var(--color-ground)",
             border: "1px solid var(--color-border)",
@@ -448,10 +577,11 @@ export function ArchiveClient({
         >
           {(
             [
-              ["feed", `Feed (${exhibits.length})`],
-              ["shame", "Hall of Shame"],
+              ["feed", `Feed (${sideExhibits.length})`],
+              ["shame", isBlue ? "Glaze" : "Shame"],
               ["stats", "Stats"],
-            ] as const
+              ...(isOwner ? ([["archived", `Hidden (${archivedList.length})`]] as const) : []),
+            ] as ReadonlyArray<readonly ["feed" | "shame" | "stats" | "archived", string]>
           ).map(([tab, label]) => (
             <button
               key={tab}
@@ -485,16 +615,51 @@ export function ArchiveClient({
             border: "1.5px solid var(--color-accent)",
           }}
         >
-          <div
-            className="flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.08em]"
-            style={{ color: "var(--color-accent)" }}
-          >
-            <span>2026 · PUBLIC AI ROAST ARCHIVE</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div
+              className="inline-flex items-center gap-1 rounded-[3px] p-1"
+              style={{
+                backgroundColor: "var(--color-ground)",
+                border: "1px solid var(--color-border)",
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setPolarity("rage");
+                  clearFilters();
+                }}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] px-3 py-1 font-mono text-[10.5px] font-bold uppercase tracking-[0.06em]"
+                style={{
+                  backgroundColor: !isBlue ? "#C22B24" : "transparent",
+                  color: !isBlue ? "#FAF6F0" : "var(--color-ink-muted)",
+                }}
+              >
+                <Flame className="h-3.5 w-3.5" />
+                <span>Red · Rage ({rageExhibits.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPolarity("polite");
+                  clearFilters();
+                }}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] px-3 py-1 font-mono text-[10.5px] font-bold uppercase tracking-[0.06em]"
+                style={{
+                  backgroundColor: isBlue ? "#1B4FD8" : "transparent",
+                  color: isBlue ? "#F7FAFF" : "var(--color-ink-muted)",
+                }}
+              >
+                <HeartHandshake className="h-3.5 w-3.5" />
+                <span>Blue · Beg &amp; Love ({politeExhibits.length})</span>
+              </button>
+            </div>
             <span
-              className="inline-block h-2 w-11 rounded-[2px]"
-              style={{ border: "1px solid var(--color-accent)" }}
-            />
-            <span>{exhibits.length} EXHIBITS PUBLISHED</span>
+              className="font-mono text-[11px] uppercase tracking-[0.08em]"
+              style={{ color: "var(--color-accent)" }}
+            >
+              {sideExhibits.length} {isBlue ? "BLUE RECEIPTS" : "EXHIBITS PUBLISHED"}
+            </span>
           </div>
 
           <div className="grid grid-cols-[224px_1fr] gap-5">
@@ -547,14 +712,26 @@ export function ArchiveClient({
               {/* Bottom Framed Count Bar */}
               <div className="flex items-center justify-between gap-2 px-3 py-2.5">
                 <div className="font-display text-[38px] font-bold leading-none tracking-[-0.04em]">
-                  {analytics.totals.totalAngryEvents}
+                  {isBlue ? politeExhibits.length : analytics.totals.totalAngryEvents}
                 </div>
                 <div className="text-right font-mono text-[9.5px] uppercase leading-tight tracking-[0.06em] opacity-95">
-                  AUDITED OUTBURSTS
-                  <br />
-                  {analytics.totals.directInsultCount} DIRECT INSULTS
-                  <br />
-                  {analytics.totals.totalHumanMessages.toLocaleString()} MSGS
+                  {isBlue ? (
+                    <>
+                      POLITE &amp; BEG LOGS
+                      <br />
+                      PURE GLAZE SIDE
+                      <br />
+                      {analytics.totals.totalHumanMessages.toLocaleString()} MSGS
+                    </>
+                  ) : (
+                    <>
+                      AUDITED OUTBURSTS
+                      <br />
+                      {analytics.totals.directInsultCount} DIRECT INSULTS
+                      <br />
+                      {analytics.totals.totalHumanMessages.toLocaleString()} MSGS
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -612,9 +789,11 @@ export function ArchiveClient({
                 className="grid grid-cols-[96px_1fr] gap-y-1.5 pt-3 font-mono text-[11px] uppercase tracking-[0.04em]"
                 style={{ borderTop: "1px solid var(--color-border)" }}
               >
-                <span style={{ color: "var(--color-ink-muted)" }}>MOST COOKED</span>
+                <span style={{ color: "var(--color-ink-muted)" }}>
+                  {isBlue ? "MOST GLAZED" : "MOST COOKED"}
+                </span>
                 <span className="font-semibold" style={{ color: "var(--color-accent)" }}>
-                  {topModel?.model} ({topModel?.angryCount} TIMES)
+                  {topModel ? `${topModel.model} (${topModel.angryCount} TIMES)` : "—"}
                 </span>
                 <span style={{ color: "var(--color-ink-muted)" }}>PEAK RAGE</span>
                 <span>AROUND {peakHour12} · ALSO LATE NIGHT</span>
@@ -647,7 +826,7 @@ export function ArchiveClient({
                 }}
               >
                 <Flame className="h-3.5 w-3.5" />
-                Social Feed ({exhibits.length})
+                {isBlue ? `Blue Feed (${sideExhibits.length})` : `Social Feed (${sideExhibits.length})`}
               </button>
 
               <button
@@ -665,6 +844,26 @@ export function ArchiveClient({
                 <BarChart3 className="h-3.5 w-3.5" />
                 Stats &amp; Patterns
               </button>
+
+              {isOwner && (
+                <button
+                  type="button"
+                  onClick={() => switchView("archived", "main-panel")}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] px-3.5 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em]"
+                  style={{
+                    backgroundColor:
+                      activeView === "archived" ? "var(--color-accent)" : "transparent",
+                    color:
+                      activeView === "archived" ? "var(--color-on-accent)" : "var(--color-ink-muted)",
+                    border: `1px solid ${
+                      activeView === "archived" ? "var(--color-accent)" : "var(--color-border)"
+                    }`,
+                  }}
+                >
+                  <Archive className="h-3.5 w-3.5" />
+                  Archived ({archivedList.length})
+                </button>
+              )}
             </div>
 
             <span
@@ -676,17 +875,17 @@ export function ArchiveClient({
           </div>
         </div>
 
-        {/* Right: Hall of Shame Quick Leaderboard (Desktop) */}
+        {/* Right: Hall of Shame / Hall of Glaze Quick Leaderboard (Desktop) */}
         <div id="hall-of-shame" className="flex flex-col gap-3 lg:col-span-5">
           <div className="flex items-baseline justify-between font-mono text-[11px] uppercase tracking-[0.08em]">
             <span style={{ color: "var(--color-accent)", fontWeight: 600 }}>
-              HALL OF SHAME · MOST ROASTED AI
+              {isBlue ? "HALL OF GLAZE · MOST PRAISED AI" : "HALL OF SHAME · MOST ROASTED AI"}
             </span>
             <span style={{ color: "var(--color-ink-muted)" }}>TAP TO FILTER</span>
           </div>
 
           <div style={{ borderTop: "1px solid var(--color-border)" }}>
-            {analytics.byModel.slice(0, 6).map((m, idx) => (
+            {sideByModel.slice(0, 6).map((m, idx) => (
               <button
                 key={m.model}
                 type="button"
@@ -739,12 +938,103 @@ export function ArchiveClient({
           MAIN TAB PANEL: Clean view switch without scroll jumps
          ================================================================ */}
       <div id="main-panel" className="scroll-mt-16 sm:scroll-mt-4">
-        {activeView === "shame" ? (
+        {activeView === "archived" && isOwner ? (
+          <section className="flex flex-col gap-4 pt-4 sm:pt-8">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div>
+                <h2 className="font-display text-2xl font-bold tracking-[-0.02em]">
+                  Archived Posts ({archivedList.length})
+                </h2>
+                <p className="font-mono text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
+                  Hidden from everyone else. Edit or restore any post back to your public dossier.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => switchView("feed", "main-panel")}
+                className="cursor-pointer font-mono text-xs font-semibold uppercase underline"
+                style={{ color: "var(--color-accent)" }}
+              >
+                ← Back to Public Feed
+              </button>
+            </div>
+
+            {archivedList.length === 0 ? (
+              <div
+                className="rounded-[2px] p-8 text-center font-mono text-xs"
+                style={{
+                  backgroundColor: "var(--color-surface)",
+                  border: "1px solid var(--color-border)",
+                  color: "var(--color-ink-muted)",
+                }}
+              >
+                No archived posts yet. Tap the Archive button on any of your posts to hide it here.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                {archivedList.map((ex) => (
+                  <article
+                    key={ex.id}
+                    className="flex flex-col justify-between gap-3 rounded-[2px] p-4 sm:p-5"
+                    style={{
+                      backgroundColor: "var(--color-surface)",
+                      border: "1px dashed var(--color-border)",
+                    }}
+                  >
+                    <div className="flex flex-col gap-2">
+                      <div className="flex items-center justify-between gap-2 font-mono text-[10px] uppercase">
+                        <span style={{ color: "var(--color-ink-muted)" }}>
+                          #{String(ex.number).padStart(3, "0")} · {ex.model} ·{" "}
+                          {isPoliteExhibit(ex) ? "BLUE SIDE" : "RED SIDE"}
+                        </span>
+                        <span style={{ color: "var(--color-accent)" }}>HIDDEN</span>
+                      </div>
+                      <blockquote className="font-display text-lg font-bold leading-snug">
+                        &ldquo;{ex.quote}&rdquo;
+                      </blockquote>
+                      <p className="font-mono text-xs" style={{ color: "var(--color-ink-muted)" }}>
+                        {ex.whatHappened}
+                      </p>
+                    </div>
+                    <div
+                      className="flex items-center justify-end gap-2 pt-3"
+                      style={{ borderTop: "1px solid var(--color-border)" }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setEditingExhibit(ex)}
+                        className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-[2px] px-3 font-mono text-[10px] font-semibold uppercase"
+                        style={{
+                          backgroundColor: "var(--color-ground)",
+                          border: "1px solid var(--color-border)",
+                          color: "var(--color-ink)",
+                        }}
+                      >
+                        <Pencil className="h-3 w-3" /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void quickArchiveToggle(ex, false)}
+                        className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-[2px] px-3 font-mono text-[10px] font-bold uppercase"
+                        style={{
+                          backgroundColor: "var(--color-accent)",
+                          color: "var(--color-on-accent)",
+                        }}
+                      >
+                        <ArchiveRestore className="h-3 w-3" /> Restore Public
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        ) : activeView === "shame" ? (
           <section className="flex flex-col gap-4 pt-4 sm:pt-8">
             <div className="flex items-baseline justify-between">
               <div>
                 <h2 className="font-display text-2xl font-bold tracking-[-0.02em]">
-                  Hall of Shame
+                  {isBlue ? "Hall of Glaze" : "Hall of Shame"}
                 </h2>
                 <p className="font-mono text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
                   Tap any AI model to jump straight to its receipts.
@@ -754,7 +1044,7 @@ export function ArchiveClient({
                 className="font-mono text-[10px] uppercase"
                 style={{ color: "var(--color-accent)" }}
               >
-                {analytics.byModel.length} MODELS
+                {sideByModel.length} MODELS
               </span>
             </div>
 
@@ -765,7 +1055,7 @@ export function ArchiveClient({
                 borderTop: "1px solid var(--color-border)",
               }}
             >
-              {analytics.byModel.map((m, idx) => (
+              {sideByModel.map((m, idx) => (
                 <button
                   key={m.model}
                   type="button"
@@ -936,14 +1226,21 @@ export function ArchiveClient({
                   style={{ backgroundColor: "var(--color-border)" }}
                 />
 
-                {(
-                  [
-                    ["all", "All"],
-                    ["nuclear", "Nuclear"],
-                    ["direct_insult", "Direct Insults"],
-                    ["roast", "Roasts"],
-                    ["scolding", "Scoldings"],
-                  ] as const
+                {(isBlue
+                  ? ([
+                      ["all", "All"],
+                      ["nuclear", "On My Knees"],
+                      ["direct_insult", "Down Bad"],
+                      ["roast", "Pure Glaze"],
+                      ["scolding", "Too Polite"],
+                    ] as const)
+                  : ([
+                      ["all", "All"],
+                      ["nuclear", "Nuclear"],
+                      ["direct_insult", "Direct Insults"],
+                      ["roast", "Roasts"],
+                      ["scolding", "Scoldings"],
+                    ] as const)
                 ).map(([sev, label]) => (
                   <button
                     key={sev}
@@ -1077,7 +1374,8 @@ export function ArchiveClient({
             ) : (
               <div className="-mx-4 flex flex-col divide-y sm:mx-0 sm:grid sm:grid-cols-1 sm:gap-5 sm:divide-y-0 lg:grid-cols-2" style={{ borderColor: "var(--color-border)" }}>
                 {filteredExhibits.map((exhibit) => {
-                  const sev = severityMeta(exhibit.severity);
+                  const exPolarity: UiPolarity = isPoliteExhibit(exhibit) ? "polite" : "rage";
+                  const sev = getSeverityDisplay(exhibit.severity, exPolarity);
                   const exNo = String(exhibit.number).padStart(3, "0");
                   const summary = summaries[exhibit.id] || {
                     reactions: { deserved: 0, cooked: 0, models_fault: 0, too_harsh: 0 },
@@ -1177,6 +1475,39 @@ export function ArchiveClient({
                               </div>
                             </div>
                           </div>
+
+                          {isOwner && (
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setEditingExhibit(exhibit)}
+                                aria-label="Edit post"
+                                title="Edit post"
+                                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[2px]"
+                                style={{
+                                  backgroundColor: "var(--color-ground)",
+                                  border: "1px solid var(--color-border)",
+                                  color: "var(--color-ink-muted)",
+                                }}
+                              >
+                                <Pencil className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void quickArchiveToggle(exhibit, true)}
+                                aria-label="Archive post"
+                                title="Archive / hide post"
+                                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[2px]"
+                                style={{
+                                  backgroundColor: "var(--color-ground)",
+                                  border: "1px solid var(--color-border)",
+                                  color: "var(--color-ink-muted)",
+                                }}
+                              >
+                                <Archive className="h-3 w-3" />
+                              </button>
+                            </div>
+                          )}
                         </div>
 
                         {/* Verbatim Quote */}
@@ -1197,7 +1528,9 @@ export function ArchiveClient({
                             color: "var(--color-ink-muted)",
                           }}
                         >
-                          <strong style={{ color: "var(--color-ink)" }}>Why I snapped:</strong>{" "}
+                          <strong style={{ color: "var(--color-ink)" }}>
+                            {getContextPrefix(exPolarity)}
+                          </strong>{" "}
                           {exhibit.whatHappened}
                         </p>
 
@@ -1234,7 +1567,7 @@ export function ArchiveClient({
                                 : "var(--color-ink)",
                             }}
                           >
-                            <span>Deserved</span>
+                            <span>{isBlue ? reactionLabels.deserved : "Deserved"}</span>
                             <span className="opacity-80">{summary.reactions.deserved}</span>
                           </button>
 
@@ -1252,7 +1585,7 @@ export function ArchiveClient({
                               color: cookedActive ? "var(--color-on-accent)" : "var(--color-ink)",
                             }}
                           >
-                            <span>Cooked</span>
+                            <span>{isBlue ? reactionLabels.cooked : "Cooked"}</span>
                             <span className="opacity-80">{summary.reactions.cooked}</span>
                           </button>
 
@@ -1303,6 +1636,7 @@ export function ArchiveClient({
                               exhibitId={exhibit.id}
                               device={device}
                               currentUser={currentUser}
+                              polarity={exPolarity}
                               compact
                               onSummaryChange={handleSummaryChange}
                             />
@@ -1398,6 +1732,30 @@ export function ArchiveClient({
           exhibit={shareExhibit}
           onClose={() => setShareExhibit(null)}
           onShuffle={openRandomRoast}
+        />
+      )}
+
+      {/* Owner Edit & Archive Modal */}
+      {editingExhibit && (
+        <OwnerExhibitModal
+          exhibit={editingExhibit}
+          onClose={() => setEditingExhibit(null)}
+          onSaved={(updated) => {
+            if ((updated as Exhibit & { archived?: boolean }).archived) {
+              setArchivedList((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+            } else {
+              setExhibits((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+            }
+          }}
+          onArchiveChanged={(updated) => {
+            if ((updated as Exhibit & { archived?: boolean }).archived) {
+              setExhibits((prev) => prev.filter((item) => item.id !== updated.id));
+              setArchivedList((prev) => [updated, ...prev.filter((item) => item.id !== updated.id)]);
+            } else {
+              setArchivedList((prev) => prev.filter((item) => item.id !== updated.id));
+              setExhibits((prev) => [updated, ...prev.filter((item) => item.id !== updated.id)]);
+            }
+          }}
         />
       )}
     </div>

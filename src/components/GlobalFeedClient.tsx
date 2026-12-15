@@ -3,13 +3,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  Archive,
   ArrowRight,
   ArrowUpRight,
   ChevronDown,
   ChevronUp,
   Cpu,
   Flame,
+  HeartHandshake,
   MessageSquare,
+  Pencil,
   Plus,
   Search,
   Share2,
@@ -20,22 +23,22 @@ import {
 import type { AuthSessionUser, Exhibit, PublicUser, Severity } from "@/data/types";
 import { DeviceIdentity, getOrCreateBrowserDeviceIdentity } from "@/lib/device-tag";
 import type { GlobalModelLeaderboardRow } from "@/lib/dossier-store";
+import {
+  getReactionLabels,
+  getSeverityDisplay,
+  isPoliteExhibit,
+  type UiPolarity,
+} from "@/lib/polarity-ui";
 import type { ExhibitSocialSummary, ReactionKey } from "@/lib/social-store";
 import { ExhibitSocialPanel } from "./ExhibitSocialPanel";
+import { OwnerExhibitModal } from "./OwnerExhibitModal";
 import { ShareModal } from "./ShareModal";
 import { SiteFooter } from "./SiteFooter";
 import { TopNav } from "./TopNav";
 import { UserAvatar } from "./UserAvatar";
 
-function severityMeta(sev: Severity): { label: string; solid?: boolean; accent?: boolean } {
-  if (sev === "nuclear") return { label: "NUCLEAR", solid: true };
-  if (sev === "direct_insult") return { label: "DIRECT INSULT", accent: true };
-  if (sev === "roast") return { label: "ROAST" };
-  return { label: "SCOLDING" };
-}
-
 export function GlobalFeedClient({
-  exhibits,
+  exhibits: initialExhibits,
   dossiers,
   modelLeaderboard,
   platformTotals,
@@ -51,16 +54,20 @@ export function GlobalFeedClient({
     exhibitsCount: number;
     auditedOutbursts: number;
     nuclearCount: number;
+    politeCount?: number;
   };
   initialSummaries: Record<string, ExhibitSocialSummary>;
   currentUser: AuthSessionUser | null;
   domain?: string;
 }) {
+  const [exhibits, setExhibits] = useState<Exhibit[]>(initialExhibits);
+  const [polarity, setPolarity] = useState<UiPolarity>("rage");
   const [device, setDevice] = useState<DeviceIdentity | null>(null);
   const [activeTab, setActiveTab] = useState<"feed" | "shame" | "models">("feed");
   const [summaries, setSummaries] = useState<Record<string, ExhibitSocialSummary>>(initialSummaries);
   const [myReactionsMap, setMyReactionsMap] = useState<Record<string, ReactionKey[]>>({});
   const [shareExhibit, setShareExhibit] = useState<Exhibit | null>(null);
+  const [editingExhibit, setEditingExhibit] = useState<Exhibit | null>(null);
   const [expandedCommentId, setExpandedCommentId] = useState<string | null>(null);
 
   const [query, setQuery] = useState("");
@@ -69,8 +76,66 @@ export function GlobalFeedClient({
   const [sortBy, setSortBy] = useState<"trending" | "recent" | "discussed" | "voted">("trending");
 
   useEffect(() => {
+    setExhibits(initialExhibits);
+  }, [initialExhibits]);
+
+  useEffect(() => {
     setDevice(getOrCreateBrowserDeviceIdentity());
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("side") === "blue" || params.get("polarity") === "polite") {
+      setPolarity("polite");
+    }
   }, []);
+
+  useEffect(() => {
+    if (polarity === "polite") {
+      document.documentElement.setAttribute("data-polarity", "polite");
+    } else {
+      document.documentElement.removeAttribute("data-polarity");
+    }
+    return () => {
+      document.documentElement.removeAttribute("data-polarity");
+    };
+  }, [polarity]);
+
+  const rageExhibits = useMemo(() => exhibits.filter((e) => !isPoliteExhibit(e)), [exhibits]);
+  const politeExhibits = useMemo(() => exhibits.filter((e) => isPoliteExhibit(e)), [exhibits]);
+  const sideExhibits = polarity === "polite" ? politeExhibits : rageExhibits;
+
+  const sideModelLeaderboard = useMemo(() => {
+    if (polarity === "rage" && modelLeaderboard.length > 0) {
+      return modelLeaderboard;
+    }
+    const map = new Map<
+      string,
+      { model: string; provider: string; exhibitCount: number; nuclearCount: number; directInsultCount: number; users: Set<string> }
+    >();
+    for (const ex of sideExhibits) {
+      const existing = map.get(ex.model) || {
+        model: ex.model,
+        provider: ex.provider,
+        exhibitCount: 0,
+        nuclearCount: 0,
+        directInsultCount: 0,
+        users: new Set<string>(),
+      };
+      existing.exhibitCount += 1;
+      if (ex.severity === "nuclear") existing.nuclearCount += 1;
+      if (ex.severity === "direct_insult") existing.directInsultCount += 1;
+      existing.users.add(ex.username || "john");
+      map.set(ex.model, existing);
+    }
+    return Array.from(map.values())
+      .map((r) => ({
+        model: r.model,
+        provider: r.provider,
+        exhibitCount: r.exhibitCount,
+        nuclearCount: r.nuclearCount,
+        directInsultCount: r.directInsultCount,
+        userCount: r.users.size,
+      }))
+      .sort((a, b) => b.exhibitCount - a.exhibitCount);
+  }, [polarity, modelLeaderboard, sideExhibits]);
 
   useEffect(() => {
     let active = true;
@@ -130,7 +195,7 @@ export function GlobalFeedClient({
 
   const filteredExhibits = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = exhibits.filter((e) => {
+    const list = sideExhibits.filter((e) => {
       if (activeTab === "shame" && e.severity !== "nuclear") return false;
       if (activeTab === "feed" && severityFilter !== "all" && e.severity !== severityFilter) {
         return false;
@@ -167,10 +232,10 @@ export function GlobalFeedClient({
         (summaries[b.id]?.commentCount || 0) * 3;
       return bScore - aScore || weight(a.severity) - weight(b.severity) || a.number - b.number;
     });
-  }, [exhibits, activeTab, query, severityFilter, modelFilter, sortBy, summaries]);
+  }, [sideExhibits, activeTab, query, severityFilter, modelFilter, sortBy, summaries]);
 
   function openRandomRoast() {
-    const pool = filteredExhibits.length > 0 ? filteredExhibits : exhibits;
+    const pool = filteredExhibits.length > 0 ? filteredExhibits : sideExhibits;
     const candidates =
       shareExhibit && pool.length > 1
         ? pool.filter((e) => e.id !== shareExhibit.id)
@@ -179,7 +244,24 @@ export function GlobalFeedClient({
     if (picked) setShareExhibit(picked);
   }
 
-  const topModel = modelLeaderboard[0];
+  async function quickArchive(ex: Exhibit) {
+    try {
+      const res = await fetch(`/api/exhibit/${encodeURIComponent(ex.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ archived: true }),
+      });
+      if (res.ok) {
+        setExhibits((prev) => prev.filter((item) => item.id !== ex.id));
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  const topModel = sideModelLeaderboard[0];
+  const isBlue = polarity === "polite";
+  const reactionLabels = getReactionLabels(polarity);
 
   return (
     <div className="relative mx-auto max-w-[1320px] px-4 pb-24 sm:px-8 sm:pb-16 sm:pt-4">
@@ -191,7 +273,7 @@ export function GlobalFeedClient({
       />
 
       {/* ================================================================
-          MOBILE COMPACT HERO + STORIES-STYLE DOSSIER STRIP (< 640px)
+          MOBILE COMPACT HERO + RED/BLUE FLIP + STORIES STRIP (< 640px)
          ================================================================ */}
       <section
         className="-mx-4 px-4 pb-3.5 pt-3.5 sm:hidden"
@@ -200,17 +282,61 @@ export function GlobalFeedClient({
           borderBottom: "1px solid var(--color-border)",
         }}
       >
+        {/* Dual-Polarity Red vs Blue Side Toggle */}
+        <div
+          className="mb-3 grid grid-cols-2 gap-1 rounded-[3px] p-1"
+          style={{
+            backgroundColor: "var(--color-ground)",
+            border: "1px solid var(--color-border)",
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setPolarity("rage");
+              setSeverityFilter("all");
+              setModelFilter("all");
+            }}
+            className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[2px] py-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.06em]"
+            style={{
+              backgroundColor: !isBlue ? "#C22B24" : "transparent",
+              color: !isBlue ? "#FAF6F0" : "var(--color-ink-muted)",
+            }}
+          >
+            <Flame className="h-3.5 w-3.5" />
+            <span>Rage ({rageExhibits.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPolarity("polite");
+              setSeverityFilter("all");
+              setModelFilter("all");
+            }}
+            className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[2px] py-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.06em]"
+            style={{
+              backgroundColor: isBlue ? "#1B4FD8" : "transparent",
+              color: isBlue ? "#F7FAFF" : "var(--color-ink-muted)",
+            }}
+          >
+            <HeartHandshake className="h-3.5 w-3.5" />
+            <span>Beg &amp; Love ({politeExhibits.length})</span>
+          </button>
+        </div>
+
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="font-display text-[20px] font-bold leading-tight tracking-[-0.02em]">
-              AI Insult Social Feed
+              {isBlue ? "The Polite & Begging Side" : "AI Insult Social Feed"}
             </h1>
             <p className="mt-1 text-xs leading-snug" style={{ color: "var(--color-ink-muted)" }}>
-              Real developer roasts at AI models. Copy the agent prompt &amp; drop yours.
+              {isBlue
+                ? "Abnormally polite begging, glazing, and love letters to AI models."
+                : "Real developer roasts at AI models. Copy the agent prompt & drop yours."}
             </p>
           </div>
           <Link
-            href="/upload"
+            href={isBlue ? "/upload?side=blue" : "/upload"}
             className="inline-flex shrink-0 items-center gap-1 rounded-[2px] px-2.5 py-2 font-mono text-[10px] font-bold uppercase no-underline"
             style={{
               backgroundColor: "var(--color-accent)",
@@ -287,8 +413,8 @@ export function GlobalFeedClient({
         >
           {(
             [
-              ["feed", `Feed (${exhibits.length})`],
-              ["shame", "Hall of Shame"],
+              ["feed", `Feed (${sideExhibits.length})`],
+              ["shame", isBlue ? "Hall of Glaze" : "Hall of Shame"],
               ["models", "Top Models"],
             ] as const
           ).map(([tab, label]) => (
@@ -323,29 +449,71 @@ export function GlobalFeedClient({
           }}
         >
           <div className="flex flex-col gap-3">
-            <div
-              className="flex items-center justify-between font-mono text-[11px] font-semibold uppercase tracking-[0.08em]"
-              style={{ color: "var(--color-accent)" }}
-            >
-              <span>PUBLIC AI ROAST SOCIAL FEED</span>
-              <span>{platformTotals.dossiersCount} DOSSIER{platformTotals.dossiersCount === 1 ? "" : "S"} LIVE</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div
+                className="inline-flex items-center gap-1 rounded-[3px] p-1"
+                style={{
+                  backgroundColor: "var(--color-ground)",
+                  border: "1px solid var(--color-border)",
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPolarity("rage");
+                    setSeverityFilter("all");
+                    setModelFilter("all");
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] px-3 py-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.06em]"
+                  style={{
+                    backgroundColor: !isBlue ? "#C22B24" : "transparent",
+                    color: !isBlue ? "#FAF6F0" : "var(--color-ink-muted)",
+                  }}
+                >
+                  <Flame className="h-3.5 w-3.5" />
+                  <span>Red · Rage ({rageExhibits.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPolarity("polite");
+                    setSeverityFilter("all");
+                    setModelFilter("all");
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] px-3 py-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.06em]"
+                  style={{
+                    backgroundColor: isBlue ? "#1B4FD8" : "transparent",
+                    color: isBlue ? "#F7FAFF" : "var(--color-ink-muted)",
+                  }}
+                >
+                  <HeartHandshake className="h-3.5 w-3.5" />
+                  <span>Blue · Beg &amp; Love ({politeExhibits.length})</span>
+                </button>
+              </div>
+              <span
+                className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em]"
+                style={{ color: "var(--color-accent)" }}
+              >
+                {platformTotals.dossiersCount} DOSSIER{platformTotals.dossiersCount === 1 ? "" : "S"} LIVE
+              </span>
             </div>
 
             <h1 className="font-display text-4xl font-bold leading-[1.06] tracking-[-0.03em] xl:text-[46px]">
-              Every Time an AI Model Got Cooked.
+              {isBlue
+                ? "Every Time a Human Begged or Loved an AI."
+                : "Every Time an AI Model Got Cooked."}
             </h1>
 
             <p className="max-w-xl text-sm leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
-              A public social archive of real developer meltdowns at AI coding agents. Copy one
-              prompt, let your own agent audit your chat history into scrubbed JSON, claim your{" "}
-              <strong style={{ color: "var(--color-ink)" }}>/{currentUser?.username || "username"}</strong>{" "}
-              dossier, and export PNG receipts.
+              {isBlue
+                ? "The abnormally polite Blue Side: desperate pleading, overly respectful apologies, pure glazing, and unhinged gratitude sent to AI agents. Flip back to Red anytime."
+                : "A public social archive of real developer meltdowns at AI coding agents. Copy one prompt, let your own agent audit your chat history into scrubbed JSON, claim your dossier, and export PNG receipts."}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
             <Link
-              href="/upload"
+              href={isBlue ? "/upload?side=blue" : "/upload"}
               className="inline-flex h-11 items-center gap-2 rounded-[2px] px-5 font-mono text-xs font-semibold uppercase tracking-[0.08em] no-underline"
               style={{
                 backgroundColor: "var(--color-accent)",
@@ -353,11 +521,11 @@ export function GlobalFeedClient({
               }}
             >
               <Plus className="h-4 w-4" />
-              <span>Copy Agent Prompt &amp; Drop Yours</span>
+              <span>{isBlue ? "Drop a Beg / Glaze Receipt" : "Copy Agent Prompt & Drop Yours"}</span>
             </Link>
 
             <Link
-              href="/john"
+              href={isBlue ? "/john?side=blue" : "/john"}
               className="inline-flex h-11 items-center gap-2 rounded-[2px] px-4 font-mono text-xs font-semibold uppercase tracking-[0.06em] no-underline"
               style={{
                 backgroundColor: "var(--color-ground)",
@@ -365,7 +533,7 @@ export function GlobalFeedClient({
                 color: "var(--color-ink)",
               }}
             >
-              <span>Browse @john&apos;s Dossier</span>
+              <span>Browse @john&apos;s {isBlue ? "Blue Side" : "Dossier"}</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
 
@@ -429,10 +597,10 @@ export function GlobalFeedClient({
               }}
             >
               <div className="font-mono text-[10px] uppercase" style={{ color: "var(--color-ink-muted)" }}>
-                Audited Outbursts
+                {isBlue ? "Blue Side Receipts" : "Audited Outbursts"}
               </div>
               <div className="font-display text-3xl font-bold" style={{ color: "var(--color-accent)" }}>
-                {platformTotals.auditedOutbursts.toLocaleString()}
+                {(isBlue ? politeExhibits.length : platformTotals.auditedOutbursts).toLocaleString()}
               </div>
             </div>
             <div
@@ -443,7 +611,7 @@ export function GlobalFeedClient({
               }}
             >
               <div className="font-mono text-[10px] uppercase" style={{ color: "var(--color-ink-muted)" }}>
-                Most Cooked Model
+                {isBlue ? "Most Glazed Model" : "Most Cooked Model"}
               </div>
               <div className="truncate font-display text-lg font-bold leading-9">
                 {topModel ? topModel.model : "—"}
@@ -508,8 +676,13 @@ export function GlobalFeedClient({
           <div className="flex items-center gap-1.5">
             {(
               [
-                ["feed", `Global Feed (${exhibits.length})`],
-                ["shame", `Hall of Shame (${exhibits.filter((e) => e.severity === "nuclear").length})`],
+                ["feed", `${isBlue ? "Blue Feed" : "Global Feed"} (${sideExhibits.length})`],
+                [
+                  "shame",
+                  `${isBlue ? "Hall of Glaze" : "Hall of Shame"} (${
+                    sideExhibits.filter((e) => e.severity === "nuclear").length
+                  })`,
+                ],
                 ["models", "Model Leaderboard"],
               ] as const
             ).map(([tab, label]) => (
@@ -582,14 +755,21 @@ export function GlobalFeedClient({
         {/* Filter pills row */}
         {activeTab === "feed" && (
           <div className="no-scrollbar -mx-4 flex items-center gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
-            {(
-              [
-                ["all", "All"],
-                ["nuclear", "Nuclear"],
-                ["direct_insult", "Direct Insults"],
-                ["roast", "Roasts"],
-                ["scolding", "Scoldings"],
-              ] as const
+            {(isBlue
+              ? ([
+                  ["all", "All"],
+                  ["nuclear", "On My Knees"],
+                  ["direct_insult", "Down Bad"],
+                  ["roast", "Pure Glaze"],
+                  ["scolding", "Too Polite"],
+                ] as const)
+              : ([
+                  ["all", "All"],
+                  ["nuclear", "Nuclear"],
+                  ["direct_insult", "Direct Insults"],
+                  ["roast", "Roasts"],
+                  ["scolding", "Scoldings"],
+                ] as const)
             ).map(([val, label]) => (
               <button
                 key={val}
@@ -644,12 +824,12 @@ export function GlobalFeedClient({
               className="flex items-center justify-between px-4 py-3 font-mono text-xs font-bold uppercase"
               style={{ borderBottom: "1px solid var(--color-border)", color: "var(--color-accent)" }}
             >
-              <span>GLOBAL MOST-ROASTED AI MODELS</span>
-              <span>{modelLeaderboard.length} MODELS ACCUSED</span>
+              <span>{isBlue ? "GLOBAL MOST-GLAZED AI MODELS" : "GLOBAL MOST-ROASTED AI MODELS"}</span>
+              <span>{sideModelLeaderboard.length} MODELS</span>
             </div>
 
             <div className="divide-y" style={{ borderColor: "var(--color-border)" }}>
-              {modelLeaderboard.map((row, idx) => (
+              {sideModelLeaderboard.map((row, idx) => (
                 <button
                   key={row.model}
                   type="button"
@@ -669,7 +849,8 @@ export function GlobalFeedClient({
                     <div className="min-w-0">
                       <div className="truncate font-display text-sm font-bold">{row.model}</div>
                       <div className="font-mono text-[10px] uppercase" style={{ color: "var(--color-ink-muted)" }}>
-                        {row.provider} · {row.userCount} user{row.userCount === 1 ? "" : "s"} cooked it
+                        {row.provider} · {row.userCount} user{row.userCount === 1 ? "" : "s"}{" "}
+                        {isBlue ? "glazed it" : "cooked it"}
                       </div>
                     </div>
                   </div>
@@ -682,10 +863,12 @@ export function GlobalFeedClient({
                           color: "var(--color-on-accent)",
                         }}
                       >
-                        {row.nuclearCount} NUCLEAR
+                        {row.nuclearCount} {isBlue ? "ON MY KNEES" : "NUCLEAR"}
                       </span>
                     )}
-                    <span className="font-bold">{row.exhibitCount} roasts</span>
+                    <span className="font-bold">
+                      {row.exhibitCount} {isBlue ? "receipts" : "roasts"}
+                    </span>
                   </div>
                 </button>
               ))}
@@ -695,8 +878,10 @@ export function GlobalFeedClient({
       ) : (
         <section className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
           {filteredExhibits.map((ex) => {
-            const sev = severityMeta(ex.severity);
+            const exPolarity: UiPolarity = isPoliteExhibit(ex) ? "polite" : "rage";
+            const sev = getSeverityDisplay(ex.severity, exPolarity);
             const authorUser = ex.username || "john";
+            const isOwner = Boolean(currentUser && currentUser.username === authorUser);
             const summary = summaries[ex.id];
             const myRx = myReactionsMap[ex.id] || [];
             const deservedCount = summary?.reactions.deserved || 0;
@@ -738,7 +923,7 @@ export function GlobalFeedClient({
                           @{authorUser}
                         </span>
                         <span className="font-mono text-[10px]" style={{ color: "var(--color-ink-muted)" }}>
-                          vs.
+                          {isBlue ? "to" : "vs."}
                         </span>
                         <span
                           className="truncate rounded-[2px] px-1.5 py-0.5 font-mono text-[10px] font-semibold"
@@ -756,26 +941,60 @@ export function GlobalFeedClient({
                     </div>
                   </Link>
 
-                  <span
-                    className="shrink-0 rounded-[2px] px-2 py-0.5 font-mono text-[10px] font-bold uppercase"
-                    style={{
-                      backgroundColor: sev.solid
-                        ? "var(--color-accent)"
-                        : sev.accent
-                        ? "var(--color-accent-soft)"
-                        : "var(--color-ground)",
-                      color: sev.solid
-                        ? "var(--color-on-accent)"
-                        : sev.accent
-                        ? "var(--color-accent)"
-                        : "var(--color-ink-muted)",
-                      border: `1px solid ${
-                        sev.solid || sev.accent ? "var(--color-accent)" : "var(--color-border)"
-                      }`,
-                    }}
-                  >
-                    {sev.label}
-                  </span>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {isOwner && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setEditingExhibit(ex)}
+                          aria-label="Edit exhibit"
+                          title="Edit post"
+                          className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[2px]"
+                          style={{
+                            backgroundColor: "var(--color-ground)",
+                            border: "1px solid var(--color-border)",
+                            color: "var(--color-ink-muted)",
+                          }}
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void quickArchive(ex)}
+                          aria-label="Archive exhibit"
+                          title="Archive / hide post"
+                          className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[2px]"
+                          style={{
+                            backgroundColor: "var(--color-ground)",
+                            border: "1px solid var(--color-border)",
+                            color: "var(--color-ink-muted)",
+                          }}
+                        >
+                          <Archive className="h-3 w-3" />
+                        </button>
+                      </>
+                    )}
+                    <span
+                      className="rounded-[2px] px-2 py-0.5 font-mono text-[10px] font-bold uppercase"
+                      style={{
+                        backgroundColor: sev.solid
+                          ? "var(--color-accent)"
+                          : sev.accent
+                          ? "var(--color-accent-soft)"
+                          : "var(--color-ground)",
+                        color: sev.solid
+                          ? "var(--color-on-accent)"
+                          : sev.accent
+                          ? "var(--color-accent)"
+                          : "var(--color-ink-muted)",
+                        border: `1px solid ${
+                          sev.solid || sev.accent ? "var(--color-accent)" : "var(--color-border)"
+                        }`,
+                      }}
+                    >
+                      {sev.label}
+                    </span>
+                  </div>
                 </div>
 
                 {/* Verbatim Quote */}
@@ -820,7 +1039,7 @@ export function GlobalFeedClient({
                       }`,
                     }}
                   >
-                    <span>Deserved</span>
+                    <span>{isBlue ? reactionLabels.deserved : "Deserved"}</span>
                     {deservedCount > 0 && <span>· {deservedCount}</span>}
                   </button>
 
@@ -840,7 +1059,7 @@ export function GlobalFeedClient({
                       }`,
                     }}
                   >
-                    <span>Cooked</span>
+                    <span>{isBlue ? reactionLabels.cooked : "Cooked"}</span>
                     {cookedCount > 0 && <span>· {cookedCount}</span>}
                   </button>
 
@@ -886,6 +1105,7 @@ export function GlobalFeedClient({
                       exhibitId={ex.id}
                       device={device}
                       currentUser={currentUser}
+                      polarity={exPolarity}
                       compact
                       onSummaryChange={handleSummaryChange}
                     />
@@ -960,6 +1180,23 @@ export function GlobalFeedClient({
           exhibit={shareExhibit}
           onClose={() => setShareExhibit(null)}
           onShuffle={openRandomRoast}
+        />
+      )}
+
+      {editingExhibit && (
+        <OwnerExhibitModal
+          exhibit={editingExhibit}
+          onClose={() => setEditingExhibit(null)}
+          onSaved={(updated) => {
+            setExhibits((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+          }}
+          onArchiveChanged={(updated) => {
+            if ((updated as Exhibit & { archived?: boolean }).archived) {
+              setExhibits((prev) => prev.filter((item) => item.id !== updated.id));
+            } else {
+              setExhibits((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+            }
+          }}
         />
       )}
     </div>

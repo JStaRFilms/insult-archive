@@ -1,5 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 import { ARCHIVE_ANALYTICS, EXHIBITS } from "@/data/archive";
+import { POLITE_EXHIBITS } from "@/data/polite-archive";
 
 export function getPostgresUrl(): string | null {
   return (
@@ -140,6 +141,16 @@ export async function getSql() {
         )
       `;
       await sql`
+        ALTER TABLE exhibits ADD COLUMN IF NOT EXISTS polarity TEXT NOT NULL DEFAULT 'rage'
+      `;
+      await sql`
+        ALTER TABLE exhibits ADD COLUMN IF NOT EXISTS archived BOOLEAN NOT NULL DEFAULT FALSE
+      `;
+      await sql`
+        CREATE INDEX IF NOT EXISTS idx_exhibits_polarity_archived
+        ON exhibits (polarity, archived, created_at DESC)
+      `;
+      await sql`
         CREATE INDEX IF NOT EXISTS idx_exhibits_username_number
         ON exhibits (username, number ASC)
       `;
@@ -157,7 +168,7 @@ export async function getSql() {
         )
       `;
 
-      // 5. Seed founding user @john + 90 exhibits if not already seeded
+      // 5. Seed the founding user and both collections.
       await sql`
         INSERT INTO users (id, username, display_name, bio, avatar_url, accent_hex, password_hash)
         VALUES (
@@ -217,31 +228,30 @@ export async function getSql() {
       const johnExhibitCount = await sql`
         SELECT COUNT(*)::int AS cnt FROM exhibits WHERE user_id = 'user_john'
       `;
-      if ((Number(johnExhibitCount[0]?.cnt) || 0) === 0) {
-        // Batch insert in chunks of 15 for fast cold start
-        for (let i = 0; i < EXHIBITS.length; i += 15) {
-          const chunk = EXHIBITS.slice(i, i + 15);
-          await Promise.all(
-            chunk.map((ex) =>
-              sql`
-                INSERT INTO exhibits (
-                  id, user_id, username, number, computer, source, creation_source,
-                  timestamp_utc, date_label, time_label, hour_local, model, provider,
-                  project_area, severity, trigger_category, terms_json, quote,
-                  what_happened, input_style, featured
-                )
-                VALUES (
-                  ${ex.id}, 'user_john', 'john', ${ex.number}, ${ex.computer}, ${ex.source},
-                  ${ex.creationSource}, ${ex.timestampUtc}, ${ex.dateLabel}, ${ex.timeWatLabel},
-                  ${ex.hourWat}, ${ex.model}, ${ex.provider}, ${ex.projectArea}, ${ex.severity},
-                  ${ex.trigger}, ${JSON.stringify(ex.terms)}::jsonb, ${ex.quote},
-                  ${ex.whatHappened}, ${ex.inputStyle}, ${Boolean(ex.featured)}
-                )
-                ON CONFLICT (id) DO NOTHING
-              `
-            )
-          );
-        }
+      const johnPoliteCount = await sql`
+        SELECT COUNT(*)::int AS cnt FROM exhibits WHERE user_id = 'user_john' AND polarity = 'polite'
+      `;
+      const pendingExhibits = [
+        ...(Number(johnExhibitCount[0]?.cnt) === 0 ? EXHIBITS : []),
+        ...(Number(johnPoliteCount[0]?.cnt) === 0 ? POLITE_EXHIBITS : []),
+      ];
+      if (pendingExhibits.length) {
+        await sql.transaction(pendingExhibits.map((ex) => sql`
+          INSERT INTO exhibits (
+            id, user_id, username, number, computer, source, creation_source,
+            timestamp_utc, date_label, time_label, hour_local, model, provider,
+            project_area, severity, trigger_category, terms_json, quote,
+            what_happened, input_style, featured, polarity
+          )
+          VALUES (
+            ${ex.id}, 'user_john', 'john', ${ex.number}, ${ex.computer}, ${ex.source},
+            ${ex.creationSource}, ${ex.timestampUtc}, ${ex.dateLabel}, ${ex.timeWatLabel},
+            ${ex.hourWat}, ${ex.model}, ${ex.provider}, ${ex.projectArea}, ${ex.severity},
+            ${ex.trigger}, ${JSON.stringify(ex.terms)}::jsonb, ${ex.quote},
+            ${ex.whatHappened}, ${ex.inputStyle}, ${Boolean(ex.featured)}, ${ex.polarity || "rage"}
+          )
+          ON CONFLICT (id) DO NOTHING
+        `));
       }
     })().catch((err) => {
       schemaReadyPromise = null;

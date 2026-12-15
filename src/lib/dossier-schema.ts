@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
-  TRIGGER_CATEGORIES,
+  ALL_TRIGGER_CATEGORIES,
+  type Polarity,
   type ArchiveAnalytics,
   type Exhibit,
   type Severity,
@@ -168,12 +169,11 @@ const CreationSourceSchema = z
 
 const InputStyleSchema = z.enum(["typed", "voice"]).optional().default("typed");
 
-function normalizeTriggerCategory(raw?: string): TriggerCategory {
-  if (!raw) return "Shortcuts & Broken Promises";
-  const clean = raw.trim();
-  if ((TRIGGER_CATEGORIES as readonly string[]).includes(clean)) {
-    return clean as TriggerCategory;
-  }
+function normalizeTriggerCategory(raw: string | undefined, polarity: Polarity): TriggerCategory {
+  const clean = raw?.trim() || "";
+  const exact = ALL_TRIGGER_CATEGORIES.find((category) => category === clean);
+  if (exact) return exact;
+  if (polarity === "polite") return "Desperate Begging & Pleading";
   const lower = clean.toLowerCase();
   if (lower.includes("slop") || lower.includes("jargon") || lower.includes("copy")) {
     return "UI Slop & Dev Jargon";
@@ -203,6 +203,7 @@ const ExhibitInputSchema = z.object({
   creationSource: CreationSourceSchema,
   projectArea: z.string().max(50).optional().default("Coding"),
   severity: SeveritySchema.optional().default("roast"),
+  polarity: z.enum(["rage", "polite"]).optional().default("rage"),
   trigger: z.string().max(80).optional(),
   terms: z.array(z.string().max(40)).max(10).optional().default([]),
   timestampUtc: z.string().max(40).optional(),
@@ -350,7 +351,7 @@ export function validateAndSanitizeDossier(rawText: string): ValidatedDossierRes
     const source = sanitizeAndScrubText(raw.source, 35, redactions) || "AI Agent";
     const computer = sanitizeAndScrubText(raw.computer, 28, redactions) || "Workstation";
     const projectArea = sanitizeAndScrubText(raw.projectArea, 45, redactions) || "Coding";
-    const trigger = normalizeTriggerCategory(raw.trigger);
+    const trigger = normalizeTriggerCategory(raw.trigger, raw.polarity);
     const terms = Array.from(
       new Set(
         raw.terms
@@ -378,6 +379,7 @@ export function validateAndSanitizeDossier(rawText: string): ValidatedDossierRes
       provider,
       projectArea,
       severity: raw.severity as Severity,
+      polarity: raw.polarity,
       trigger,
       terms,
       quote,
@@ -393,12 +395,13 @@ export function validateAndSanitizeDossier(rawText: string): ValidatedDossierRes
 
   // Derive fallback analytics cleanly from the curated exhibits whenever optional charts aren't provided
   const exhibitCount = sanitizedExhibits.length;
-  const nuclearFromEx = sanitizedExhibits.filter((e) => e.severity === "nuclear").length;
-  const directFromEx = sanitizedExhibits.filter(
+  const rageExhibits = sanitizedExhibits.filter((e) => e.polarity === "rage");
+  const nuclearFromEx = rageExhibits.filter((e) => e.severity === "nuclear").length;
+  const directFromEx = rageExhibits.filter(
     (e) => e.severity === "direct_insult" || e.severity === "nuclear"
   ).length;
 
-  const totalAngry = Math.max(exhibitCount, data.totals?.totalAngryEvents ?? exhibitCount);
+  const totalAngry = Math.max(rageExhibits.length, data.totals?.totalAngryEvents ?? 0);
   const directInsultCount = Math.min(
     totalAngry,
     Math.max(directFromEx, data.totals?.directInsultCount ?? directFromEx)
@@ -409,7 +412,8 @@ export function validateAndSanitizeDossier(rawText: string): ValidatedDossierRes
   );
   const totalHumanMessages = Math.max(
     totalAngry,
-    data.totals?.totalHumanMessages ?? totalAngry * 12
+    exhibitCount,
+    data.totals?.totalHumanMessages ?? Math.max(totalAngry, exhibitCount) * 12
   );
   const totalThreadsAndSessions = Math.max(
     1,
@@ -421,7 +425,7 @@ export function validateAndSanitizeDossier(rawText: string): ValidatedDossierRes
     ? [...data.byHour]
     : (() => {
         const arr = new Array<number>(24).fill(0);
-        for (const ex of sanitizedExhibits) {
+        for (const ex of rageExhibits) {
           arr[ex.hourWat] = (arr[ex.hourWat] || 0) + 1;
         }
         return arr;
@@ -441,7 +445,7 @@ export function validateAndSanitizeDossier(rawText: string): ValidatedDossierRes
           Sat: 0,
           Sun: 0,
         };
-        for (const ex of sanitizedExhibits) {
+        for (const ex of rageExhibits) {
           const dayName = DAY_NAMES[new Date(ex.timestampUtc).getUTCDay()] || "Mon";
           counts[dayName] += 1;
         }
@@ -486,8 +490,8 @@ export function validateAndSanitizeDossier(rawText: string): ValidatedDossierRes
             directInsultCount: 0,
             sin: ex.trigger,
           };
-          cur.angryCount += 1;
-          if (ex.severity === "direct_insult" || ex.severity === "nuclear") {
+          if (ex.polarity === "rage") cur.angryCount += 1;
+          if (ex.polarity === "rage" && (ex.severity === "direct_insult" || ex.severity === "nuclear")) {
             cur.directInsultCount += 1;
           }
           map.set(ex.model, cur);
@@ -508,8 +512,8 @@ export function validateAndSanitizeDossier(rawText: string): ValidatedDossierRes
   const compMap = new Map<string, { angryCount: number; directInsultCount: number }>();
   for (const ex of sanitizedExhibits) {
     const cur = compMap.get(ex.computer) || { angryCount: 0, directInsultCount: 0 };
-    cur.angryCount += 1;
-    if (ex.severity === "direct_insult" || ex.severity === "nuclear") cur.directInsultCount += 1;
+    if (ex.polarity === "rage") cur.angryCount += 1;
+    if (ex.polarity === "rage" && (ex.severity === "direct_insult" || ex.severity === "nuclear")) cur.directInsultCount += 1;
     compMap.set(ex.computer, cur);
   }
   const byComputer = Array.from(compMap.entries()).map(([computer, c]) => ({
@@ -525,7 +529,7 @@ export function validateAndSanitizeDossier(rawText: string): ValidatedDossierRes
 
   // By Surface
   const surfMap = new Map<string, number>();
-  for (const ex of sanitizedExhibits) {
+  for (const ex of rageExhibits) {
     surfMap.set(ex.source, (surfMap.get(ex.source) || 0) + 1);
   }
   const bySurface = Array.from(surfMap.entries())
