@@ -225,15 +225,13 @@ export async function getSql() {
         `;
       }
 
-      const johnExhibitCount = await sql`
-        SELECT COUNT(*)::int AS cnt FROM exhibits WHERE user_id = 'user_john'
+      const existingJohnIdsRows = await sql`
+        SELECT id FROM exhibits WHERE user_id = 'user_john'
       `;
-      const johnPoliteCount = await sql`
-        SELECT COUNT(*)::int AS cnt FROM exhibits WHERE user_id = 'user_john' AND polarity = 'polite'
-      `;
+      const existingJohnIds = new Set(existingJohnIdsRows.map((r) => String(r.id)));
       const pendingExhibits = [
-        ...(Number(johnExhibitCount[0]?.cnt) === 0 ? EXHIBITS : []),
-        ...(Number(johnPoliteCount[0]?.cnt) === 0 ? POLITE_EXHIBITS : []),
+        ...(existingJohnIds.size === 0 ? EXHIBITS : []),
+        ...POLITE_EXHIBITS.filter((ex) => !existingJohnIds.has(ex.id)),
       ];
       if (pendingExhibits.length) {
         await sql.transaction(pendingExhibits.map((ex) => sql`
