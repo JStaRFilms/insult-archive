@@ -24,20 +24,28 @@ export async function generateMetadata({
   }
   const exNo = String(exhibit.number).padStart(3, "0");
   const authorHandle = `@${exhibit.username || "john"}`;
+  const isPolite = exhibit.polarity === "polite";
   const shortQuote =
     exhibit.quote.length > 140 ? `${exhibit.quote.slice(0, 137)}…` : exhibit.quote;
   const ogUrl = `/api/share/${exhibit.id}?format=landscape&og=1`;
   const canonicalPath = `/exhibit/${exhibit.id}`;
+  const headline = isPolite
+    ? `${authorHandle} Exhibit #${exNo}: Caught Begging ${exhibit.model}`
+    : `${authorHandle} Exhibit #${exNo}: ${exhibit.model} Got Cooked`;
+  const ogTitle = isPolite
+    ? `${authorHandle} · Blue Side #${exNo} (Begging ${exhibit.model})`
+    : `${authorHandle} · Exhibit #${exNo} (${exhibit.model} got cooked)`;
 
   return {
-    title: `${authorHandle} Exhibit #${exNo}: ${exhibit.model} Got Cooked`,
+    title: headline,
     description: `“${shortQuote}” — ${exhibit.whatHappened}`,
     keywords: [
       exhibit.model,
       exhibit.trigger,
       authorHandle,
-      "AI insult",
-      "AI roast",
+      ...(isPolite
+        ? ["Blue Side AI", "polite to AI", "AI begging", "AI glazing"]
+        : ["AI insult", "AI roast", "Red Side AI"]),
       ...exhibit.terms,
     ],
     alternates: {
@@ -47,20 +55,22 @@ export async function generateMetadata({
       type: "article",
       url: `${SITE_URL}${canonicalPath}`,
       publishedTime: exhibit.timestampUtc,
-      title: `${authorHandle} · Exhibit #${exNo} (${exhibit.model} got cooked)`,
+      title: ogTitle,
       description: `“${shortQuote}” — ${exhibit.whatHappened}`,
       images: [
         {
           url: ogUrl,
           width: 1200,
           height: 630,
-          alt: `Exhibit #${exNo} — ${exhibit.model} roast receipt`,
+          alt: isPolite
+            ? `Blue Side Exhibit #${exNo} — ${exhibit.model} polite receipt`
+            : `Exhibit #${exNo} — ${exhibit.model} roast receipt`,
         },
       ],
     },
     twitter: {
       card: "summary_large_image",
-      title: `${authorHandle} · Exhibit #${exNo} (${exhibit.model})`,
+      title: ogTitle,
       description: `“${shortQuote}”`,
       images: [ogUrl],
     },
@@ -81,6 +91,7 @@ export default async function ExhibitPage({
   const { prev, next } = await getAdjacentExhibitsForUser(authorUsername, exhibit.id);
 
   const exNo = String(exhibit.number).padStart(3, "0");
+  const isPolite = exhibit.polarity === "polite";
   const exhibitUrl = `${SITE_URL}/exhibit/${exhibit.id}`;
 
   const jsonLd = {
@@ -90,10 +101,12 @@ export default async function ExhibitPage({
         "@type": "SocialMediaPosting",
         "@id": exhibitUrl,
         url: exhibitUrl,
-        headline: `@${authorUsername} Exhibit #${exNo}: ${exhibit.model} got cooked`,
+        headline: isPolite
+          ? `@${authorUsername} Blue Side #${exNo}: caught begging ${exhibit.model}`
+          : `@${authorUsername} Exhibit #${exNo}: ${exhibit.model} got cooked`,
         articleBody: `${exhibit.quote} — Why it happened: ${exhibit.whatHappened}`,
         datePublished: exhibit.timestampUtc,
-        image: `${SITE_URL}/api/share/${exhibit.id}?format=landscape`,
+        image: `${SITE_URL}/api/share/${exhibit.id}?format=landscape&og=1`,
         about: {
           "@type": "SoftwareApplication",
           name: exhibit.model,

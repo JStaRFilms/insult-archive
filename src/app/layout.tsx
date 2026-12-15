@@ -28,21 +28,24 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "The AI Insult Dossier — Every Time an AI Model Got Cooked",
+    default: "The AI Insult Dossier — Red Side Roasts & Blue Side Begging at AI",
     template: "%s · The AI Insult Dossier",
   },
   description:
-    "Public social archive of verified developer outbursts at AI coding models (GPT, Gemini, Claude, Codex). Copy one prompt, let your agent audit your history into scrubbed JSON, claim your @username dossier, and export PNG receipts.",
+    "Public social feed of developers roasting — or abnormally begging — AI coding models (GPT-6, Gemini, Opus, Codex). Claim your /username, import via AI prompt or post manually, vote verdicts, and export PNG receipts.",
   keywords: [
     "AI insults",
     "AI roasts",
     "insulting AI models",
+    "being polite to AI",
+    "begging AI models",
     "AI coding rage",
     "GPT roast archive",
     "Gemini roast archive",
+    "Claude roast archive",
     "AI slop",
     "LLM fails",
-    "developer AI frustration",
+    "developer AI social feed",
     "JStar Studios",
   ],
   authors: [{ name: "JStar Studios", url: "https://jstarstudios.com" }],
@@ -63,9 +66,9 @@ export const metadata: Metadata = {
     },
   },
   openGraph: {
-    title: "The AI Insult Dossier — Every Time an AI Model Got Cooked",
+    title: "The AI Insult Dossier — Red Side Roasts & Blue Side Begging at AI",
     description:
-      "Public social feed of verified AI coding meltdowns. Copy one prompt, let your agent export your scrubbed roast dossier, vote verdicts, and share PNG receipts.",
+      "Public social feed of developers cooking — or abnormally begging — their AI models. Claim your /username, drop yours via AI prompt or manual post, vote verdicts, and share PNG receipts.",
     url: SITE_URL,
     type: "website",
     locale: "en_US",
@@ -73,9 +76,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "The AI Insult Dossier · insult.jstarstudios.com",
+    title: "The AI Insult Dossier · Red Side Rage & Blue Side Begging",
     description:
-      "536 verified times an AI model got cooked in 2026. Vote verdicts, comment anonymously, and export PNG receipts.",
+      "Public social archive of developers roasting (Red Side) and begging (Blue Side) their AI models. Claim your /username and export PNG receipts.",
   },
   category: "technology",
 };

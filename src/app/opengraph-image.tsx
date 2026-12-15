@@ -1,9 +1,9 @@
-import fs from "node:fs";
-import path from "node:path";
 import { ImageResponse } from "next/og";
-import { ARCHIVE_ANALYTICS } from "@/data/archive";
+import { getGlobalFeedData } from "@/lib/dossier-store";
 
-export const alt = "The AI Insult Dossier — Every Time an AI Model Got Cooked";
+export const dynamic = "force-dynamic";
+
+export const alt = "The AI Insult Dossier — Red Side Roasts & Blue Side Begging at AI Models";
 export const size = {
   width: 1200,
   height: 630,
@@ -12,19 +12,21 @@ export const contentType = "image/png";
 
 const BARS = [4, 2, 6, 3, 2, 5, 3, 7, 2, 4, 3, 6, 2, 5, 4, 2, 7, 3, 2, 5, 4, 3, 6, 2];
 
-function loadPortraitDataUrl(): string | null {
-  try {
-    const filePath = path.join(process.cwd(), "public", "jstar-duotone.jpg");
-    const buf = fs.readFileSync(filePath);
-    return `data:image/jpeg;base64,${buf.toString("base64")}`;
-  } catch {
-    return null;
-  }
-}
+export default async function OpenGraphImage() {
+  let dossiersCount = 1;
+  let exhibitsCount = 110;
+  let auditedOutbursts = 536;
+  let politeCount = 20;
 
-export default function OpenGraphImage() {
-  const topModel = ARCHIVE_ANALYTICS.byModel[0];
-  const portraitSrc = loadPortraitDataUrl();
+  try {
+    const data = await getGlobalFeedData();
+    dossiersCount = Math.max(1, data.platformTotals.dossiersCount);
+    exhibitsCount = Math.max(1, data.platformTotals.exhibitsCount);
+    auditedOutbursts = Math.max(1, data.platformTotals.auditedOutbursts);
+    politeCount = data.platformTotals.politeCount || 0;
+  } catch {
+    // Graceful static fallback if DB is transiently unreachable
+  }
 
   return new ImageResponse(
     (
@@ -33,7 +35,7 @@ export default function OpenGraphImage() {
           width: "100%",
           height: "100%",
           backgroundColor: "#E8E4DC",
-          padding: "32px",
+          padding: "28px",
           display: "flex",
           fontFamily: "sans-serif",
           color: "#1C1715",
@@ -44,8 +46,8 @@ export default function OpenGraphImage() {
             width: "100%",
             height: "100%",
             backgroundColor: "#F3F0EA",
-            border: "3px solid #C22B24",
-            padding: "36px 44px",
+            border: "3px solid #1C1715",
+            padding: "34px 40px",
             display: "flex",
             flexDirection: "column",
             justifyContent: "space-between",
@@ -58,119 +60,54 @@ export default function OpenGraphImage() {
               justifyContent: "space-between",
               alignItems: "center",
               borderBottom: "2px solid #C9B9AE",
-              paddingBottom: "16px",
+              paddingBottom: "14px",
             }}
           >
-            <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
               <div
                 style={{
                   display: "flex",
                   backgroundColor: "#C22B24",
                   color: "#FAF6F0",
-                  fontSize: "17px",
+                  fontSize: "15px",
                   fontWeight: 700,
-                  padding: "6px 14px",
-                  letterSpacing: "2px",
+                  padding: "6px 12px",
+                  letterSpacing: "1.6px",
                 }}
               >
-                2026 PUBLIC ARCHIVE
+                RED SIDE · RAGE
               </div>
               <div
                 style={{
                   display: "flex",
-                  fontSize: "17px",
+                  backgroundColor: "#1B4FD8",
+                  color: "#F7FAFF",
+                  fontSize: "15px",
                   fontWeight: 700,
-                  color: "#C22B24",
-                  letterSpacing: "1.5px",
+                  padding: "6px 12px",
+                  letterSpacing: "1.6px",
                 }}
               >
-                INSULT.JSTARSTUDIOS.COM
+                BLUE SIDE · BEGGING
               </div>
             </div>
 
             <div
               style={{
                 display: "flex",
-                backgroundColor: "#1C1715",
-                color: "#FAF6F0",
-                fontSize: "15px",
+                fontSize: "16px",
                 fontWeight: 700,
-                padding: "6px 14px",
+                color: "#1C1715",
                 letterSpacing: "1.5px",
               }}
             >
-              NO LOGIN · ANONYMOUS COMMENTS
+              INSULT.JSTARSTUDIOS.COM
             </div>
           </div>
 
-          {/* Center Split: Duotone Portrait Plate + Editorial Pitch */}
-          <div style={{ display: "flex", gap: "36px", alignItems: "center" }}>
-            {/* Duotone Portrait Press-Pass Plate */}
-            <div
-              style={{
-                width: "268px",
-                backgroundColor: "#C22B24",
-                border: "2px solid #C22B24",
-                color: "#FAF6F0",
-                display: "flex",
-                flexDirection: "column",
-                flexShrink: 0,
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  padding: "8px 12px",
-                  fontSize: "13px",
-                  fontWeight: 700,
-                  letterSpacing: "1.5px",
-                }}
-              >
-                <span>SUBJECT · JSTAR</span>
-                <span>#2026</span>
-              </div>
-
-              {portraitSrc ? (
-                <div style={{ display: "flex", width: "264px", height: "238px", overflow: "hidden" }}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={portraitSrc}
-                    alt="JStar"
-                    width={264}
-                    height={264}
-                    style={{ width: "264px", height: "264px", objectFit: "cover" }}
-                  />
-                </div>
-              ) : null}
-
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  padding: "10px 14px",
-                }}
-              >
-                <div style={{ display: "flex", fontSize: "48px", fontWeight: 700, lineHeight: 1 }}>
-                  {String(ARCHIVE_ANALYTICS.totals.totalAngryEvents)}
-                </div>
-                <div
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    alignItems: "flex-end",
-                    fontSize: "12px",
-                    lineHeight: 1.35,
-                  }}
-                >
-                  <span>AUDITED OUTBURSTS</span>
-                  <span>{`${ARCHIVE_ANALYTICS.totals.directInsultCount} DIRECT INSULTS`}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Right Title + Highlights */}
+          {/* Center Split: Left Multi-User Pitch + Right Dual Red/Blue Receipt Stack */}
+          <div style={{ display: "flex", gap: "34px", alignItems: "center" }}>
+            {/* Left Pitch Column */}
             <div
               style={{
                 display: "flex",
@@ -180,38 +117,188 @@ export default function OpenGraphImage() {
                 gap: "18px",
               }}
             >
-              <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                 <div
                   style={{
                     display: "flex",
-                    fontSize: "62px",
+                    flexDirection: "column",
+                    fontSize: "58px",
                     fontWeight: 700,
-                    color: "#C22B24",
                     lineHeight: 1.02,
                     letterSpacing: "-0.03em",
                   }}
                 >
-                  The AI Insult Dossier.
+                  <span style={{ color: "#1C1715" }}>The AI Insult</span>
+                  <div style={{ display: "flex", gap: "12px" }}>
+                    <span style={{ color: "#C22B24" }}>Dossier.</span>
+                  </div>
                 </div>
-                <div style={{ display: "flex", fontSize: "22px", lineHeight: 1.4, color: "#1C1715" }}>
-                  Every verified time an AI model got cooked in 2026. Scroll the receipts, vote the
-                  verdict, comment anonymously, and export PNG cards.
+
+                <div
+                  style={{
+                    display: "flex",
+                    fontSize: "21px",
+                    lineHeight: 1.38,
+                    color: "#4B3F39",
+                  }}
+                >
+                  Public social feed of developers cooking — or abnormally begging — their AI
+                  models. Claim your /username and drop yours.
                 </div>
               </div>
 
+              {/* Live Platform Stats Strip */}
               <div
                 style={{
                   display: "flex",
-                  gap: "18px",
-                  fontSize: "16px",
-                  color: "#6D5C54",
+                  gap: "16px",
                   borderTop: "2px solid #C9B9AE",
                   paddingTop: "14px",
                 }}
               >
-                <span>{`MOST COOKED: ${topModel.model.toUpperCase()} (${topModel.angryCount})`}</span>
-                <span>·</span>
-                <span>PEAK RAGE: 7 PM WAT</span>
+                <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+                  <span style={{ fontSize: "28px", fontWeight: 700, color: "#C22B24", lineHeight: 1 }}>
+                    {auditedOutbursts.toLocaleString()}
+                  </span>
+                  <span style={{ fontSize: "12px", fontWeight: 700, color: "#6D5C54", letterSpacing: "1px" }}>
+                    ROASTS AUDITED
+                  </span>
+                </div>
+
+                <div
+                  style={{
+                    display: "flex",
+                    width: "2px",
+                    backgroundColor: "#C9B9AE",
+                  }}
+                />
+
+                <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+                  <span style={{ fontSize: "28px", fontWeight: 700, color: "#1B4FD8", lineHeight: 1 }}>
+                    {String(politeCount)}
+                  </span>
+                  <span style={{ fontSize: "12px", fontWeight: 700, color: "#4E5E7A", letterSpacing: "1px" }}>
+                    BLUE SIDE RECEIPTS
+                  </span>
+                </div>
+
+                <div
+                  style={{
+                    display: "flex",
+                    width: "2px",
+                    backgroundColor: "#C9B9AE",
+                  }}
+                />
+
+                <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+                  <span style={{ fontSize: "28px", fontWeight: 700, color: "#1C1715", lineHeight: 1 }}>
+                    {String(exhibitsCount)}
+                  </span>
+                  <span style={{ fontSize: "12px", fontWeight: 700, color: "#6D5C54", letterSpacing: "1px" }}>
+                    {`EXHIBITS · ${dossiersCount} ${dossiersCount === 1 ? "USER" : "USERS"}`}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Right Dual Showcase: Red Receipt + Blue Receipt */}
+            <div
+              style={{
+                width: "440px",
+                display: "flex",
+                flexDirection: "column",
+                gap: "14px",
+                flexShrink: 0,
+              }}
+            >
+              {/* Red Side Mini Receipt */}
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "10px",
+                  backgroundColor: "#FAF6F0",
+                  border: "2.5px solid #C22B24",
+                  padding: "16px 18px",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    fontSize: "12px",
+                    fontWeight: 700,
+                    letterSpacing: "1px",
+                  }}
+                >
+                  <span
+                    style={{
+                      backgroundColor: "#C22B24",
+                      color: "#FAF6F0",
+                      padding: "3px 8px",
+                    }}
+                  >
+                    NUCLEAR · RED SIDE
+                  </span>
+                  <span style={{ color: "#6D5C54" }}>ACCUSED: GPT-6.2 SOL</span>
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    fontSize: "19px",
+                    fontWeight: 700,
+                    lineHeight: 1.28,
+                    color: "#1C1715",
+                  }}
+                >
+                  “Bro, what the actual hell? I told you to generate them, not hand-code SVGs.”
+                </div>
+              </div>
+
+              {/* Blue Side Mini Receipt */}
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "10px",
+                  backgroundColor: "#F1F4FA",
+                  border: "2.5px solid #1B4FD8",
+                  padding: "16px 18px",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    fontSize: "12px",
+                    fontWeight: 700,
+                    letterSpacing: "1px",
+                  }}
+                >
+                  <span
+                    style={{
+                      backgroundColor: "#1B4FD8",
+                      color: "#F7FAFF",
+                      padding: "3px 8px",
+                    }}
+                  >
+                    DOWN BAD · BLUE SIDE
+                  </span>
+                  <span style={{ color: "#4E5E7A" }}>GLAZED: GPT-6.2 SOL</span>
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    fontSize: "19px",
+                    fontWeight: 700,
+                    lineHeight: 1.28,
+                    color: "#121826",
+                  }}
+                >
+                  “yes you may add it sir. please give me the pdf please and please commit.”
+                </div>
               </div>
             </div>
           </div>
@@ -223,21 +310,21 @@ export default function OpenGraphImage() {
               justifyContent: "space-between",
               alignItems: "flex-end",
               borderTop: "2px solid #C9B9AE",
-              paddingTop: "16px",
+              paddingTop: "14px",
             }}
           >
             <div
               style={{
                 display: "flex",
-                fontSize: "16px",
+                fontSize: "15px",
                 fontWeight: 700,
                 color: "#6D5C54",
                 letterSpacing: "1px",
               }}
             >
-              90 EXHIBITS PUBLISHED · VOTE DESERVED / COOKED · DOWNLOAD PNG RECEIPTS
+              CLAIM YOUR /USERNAME · IMPORT VIA AI PROMPT OR POST MANUALLY · EXPORT PNG CARDS
             </div>
-            <div style={{ display: "flex", alignItems: "stretch", gap: "3px", height: "34px" }}>
+            <div style={{ display: "flex", alignItems: "stretch", gap: "3px", height: "30px" }}>
               {BARS.map((w, i) => (
                 <div
                   key={i}
@@ -245,7 +332,7 @@ export default function OpenGraphImage() {
                     display: "flex",
                     width: `${w}px`,
                     height: "100%",
-                    backgroundColor: "#C22B24",
+                    backgroundColor: i < BARS.length / 2 ? "#C22B24" : "#1B4FD8",
                   }}
                 />
               ))}

@@ -30,24 +30,39 @@ export async function generateMetadata({
     return { title: "User Not Found", robots: { index: false, follow: false } };
   }
   const { user } = bundle;
+  const politeCount = user.politeCount ?? 0;
+  const politeSummary =
+    politeCount > 0 ? ` plus ${politeCount} Blue Side polite receipts` : "";
   const desc =
     user.bio ||
-    `@${user.username}'s AI Insult Dossier — ${user.totalAngryEvents} audited outbursts and ${user.exhibitCount} published AI roast exhibits.`;
+    `@${user.username}'s AI Insult Dossier — ${user.totalAngryEvents} audited outbursts${politeSummary} (${user.exhibitCount} published exhibits).`;
+  const ogImageUrl = `/${user.username}/opengraph-image`;
 
   return {
     title: `@${user.username} (${user.displayName}) — AI Insult Dossier`,
     description: desc,
     alternates: { canonical: `/${user.username}` },
     openGraph: {
-      title: `@${user.username}'s AI Insult Dossier · ${user.totalAngryEvents} Audited Outbursts`,
+      title: `@${user.username}'s Dossier · ${user.totalAngryEvents} Roasts${
+        politeCount > 0 ? ` & ${politeCount} Blue Side` : ""
+      }`,
       description: desc,
       url: `${SITE_URL}/${user.username}`,
       type: "profile",
+      images: [
+        {
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+          alt: `@${user.username}'s AI Insult Dossier`,
+        },
+      ],
     },
     twitter: {
       card: "summary_large_image",
       title: `@${user.username}'s AI Insult Dossier`,
       description: desc,
+      images: [ogImageUrl],
     },
   };
 }
@@ -153,15 +168,61 @@ export default async function UserDossierPage({
     Object.entries(socialData.summaries).filter(([exId]) => userExhibitIds.has(exId))
   );
 
+  const profileUrl = `${SITE_URL}/${bundle.user.username}`;
+  const profileJsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "ProfilePage",
+        "@id": profileUrl,
+        url: profileUrl,
+        name: `@${bundle.user.username} (${bundle.user.displayName}) — The AI Insult Dossier`,
+        mainEntity: {
+          "@type": "Person",
+          name: bundle.user.displayName,
+          alternateName: `@${bundle.user.username}`,
+          description: bundle.user.bio || undefined,
+          url: profileUrl,
+          image: `${SITE_URL}/${bundle.user.username}/opengraph-image`,
+        },
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          {
+            "@type": "ListItem",
+            position: 1,
+            name: "The AI Insult Dossier",
+            item: SITE_URL,
+          },
+          {
+            "@type": "ListItem",
+            position: 2,
+            name: `@${bundle.user.username}`,
+            item: profileUrl,
+          },
+        ],
+      },
+    ],
+  };
+
   return (
-    <ArchiveClient
-      exhibits={bundle.exhibits}
-      archivedExhibits={archivedExhibits}
-      analytics={bundle.analytics}
-      initialSummaries={userSummaries}
-      persistenceMode={socialData.mode}
-      profile={bundle.user}
-      currentUser={currentUser}
-    />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(profileJsonLd).replace(/</g, "\\u003c"),
+        }}
+      />
+      <ArchiveClient
+        exhibits={bundle.exhibits}
+        archivedExhibits={archivedExhibits}
+        analytics={bundle.analytics}
+        initialSummaries={userSummaries}
+        persistenceMode={socialData.mode}
+        profile={bundle.user}
+        currentUser={currentUser}
+      />
+    </>
   );
 }

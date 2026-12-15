@@ -24,7 +24,7 @@ export default async function HomePage() {
         url: SITE_URL,
         name: "The AI Insult Dossier",
         description:
-          "Public social archive of verified developer outbursts at AI coding models. Copy one prompt, let your agent audit your history, and drop your dossier.",
+          "Public social feed of verified developer roasts (Red Side) and overly polite begging (Blue Side) directed at AI models. Claim your /username and drop your dossier.",
         publisher: {
           "@type": "Organization",
           name: "JStar Studios",
@@ -35,7 +35,7 @@ export default async function HomePage() {
         "@type": "CollectionPage",
         "@id": `${SITE_URL}/#collection`,
         url: SITE_URL,
-        name: `The AI Insult Dossier — ${feedData.platformTotals.exhibitsCount} Published AI Roasts`,
+        name: `The AI Insult Dossier — ${feedData.platformTotals.exhibitsCount} Published AI Roasts & Polite Receipts`,
         isPartOf: { "@id": `${SITE_URL}/#website` },
         mainEntity: {
           "@type": "ItemList",
@@ -44,7 +44,9 @@ export default async function HomePage() {
             "@type": "ListItem",
             position: i + 1,
             url: `${SITE_URL}/exhibit/${ex.id}`,
-            name: `@${ex.username || "john"} vs ${ex.model}: “${ex.quote.slice(0, 90)}”`,
+            name: `@${ex.username || "john"} ${
+              ex.polarity === "polite" ? "begging" : "vs"
+            } ${ex.model}: “${ex.quote.slice(0, 90)}”`,
           })),
         },
       },

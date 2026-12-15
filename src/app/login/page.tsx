@@ -4,7 +4,8 @@ import { AuthFormClient } from "@/components/AuthFormClient";
 
 export const metadata: Metadata = {
   title: "Sign In",
-  description: "Sign in to your AI Insult Dossier account to upload your roast JSON or reply with your @username.",
+  description: "Sign in to your AI Insult Dossier account to upload roasts, Blue Side receipts, or reply with your @username.",
+  robots: { index: false, follow: true },
 };
 
 export default async function LoginPage({

@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "The AI Insult Dossier",
     short_name: "Insult Dossier",
     description:
-      "Public archive of verified angry outbursts directed at AI models in 2026 — with stats, anonymous device-tagged comments, and shareable PNG receipts.",
+      "Public social feed of developers roasting (Red Side) and abnormally begging (Blue Side) their AI models — with /username profiles, verdicts, and shareable PNG receipts.",
     start_url: "/",
     display: "standalone",
     background_color: "#E8E4DC",
